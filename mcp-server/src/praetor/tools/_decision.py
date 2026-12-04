@@ -111,16 +111,17 @@ def resolve_decision() -> DecisionConfig:
     model = _env("PRAETOR_DECISION_MODEL") or _DEFAULT_MODEL
     base_env = _env("PRAETOR_DECISION_BASE_URL")
     base = base_env or _DEFAULT_BASE
-    # The key authenticates a REMOTE hosted gateway (Vercel AI Gateway). A
-    # self-hosted engine on loopback (a local Haruspex / OpenJev server) needs
-    # none — it is selected keyless whenever its base_url points at localhost.
     local_engine = bool(base_env) and _is_local(base)
-    jev_ok = bool(key) or local_engine
+    # A local Haruspex engine needs GPU/CPU — auto-enable only with a REMOTE
+    # API key. Local engine requires explicit opt-in via
+    # PRAETOR_DECISION_PROVIDER=jev (some machines lack a GPU or have a weak
+    # CPU and the operator does not want the overhead).
+    jev_ok = bool(key)
 
     if forced == "off":
         return DecisionConfig("off", model, base, "", "disabled by PRAETOR_DECISION_PROVIDER=off")
     if forced == "jev":
-        if jev_ok:
+        if jev_ok or local_engine:
             return DecisionConfig("jev", model, base, key)
         return DecisionConfig("off", model, base, "",
                               "PRAETOR_DECISION_PROVIDER=jev but no key and PRAETOR_DECISION_BASE_URL "

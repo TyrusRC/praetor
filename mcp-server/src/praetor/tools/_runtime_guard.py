@@ -29,19 +29,49 @@ from collections.abc import Callable
 _RECENT: deque[str] = deque(maxlen=40)
 _WARNED: set[str] = set()
 
+# --- Call-budget governor (MCP16) ---
+import os as _os
+import time as _time
+
+_SESSION_CALLS: int = 0
+_SESSION_CAP: int = int(_os.environ.get("PRAETOR_CALL_CAP", "3000"))
+_TOOL_WINDOW: dict[str, deque] = {}
+_TOOL_RPM: int = int(_os.environ.get("PRAETOR_TOOL_RPM", "60"))
+
 
 def note_call(tool: str, key: str, limit: int = 6) -> str | None:
     """Record a tool call; return a warning string if it looks like a loop.
+
+    Also enforces a per-session call cap and per-tool-per-minute rate limit.
 
     Args:
         tool: tool name.
         key:  a cheap signature of the call's arguments (caller-built).
         limit: identical-call count within the recent window that trips the guard.
 
-    Returns None normally, or a one-time warning when the same (tool, key) has
-    fired ``limit`` times in the recent window. Warns once per signature until
-    the pattern ages out of the window.
+    Returns None normally, or a warning/block string when a guard trips.
     """
+    global _SESSION_CALLS
+    _SESSION_CALLS += 1
+
+    if _SESSION_CAP > 0 and _SESSION_CALLS > _SESSION_CAP:
+        return (
+            f"[budget-governor] Session call cap reached ({_SESSION_CAP}). "
+            "This prevents runaway token burn. Increase with PRAETOR_CALL_CAP env var."
+        )
+
+    if _TOOL_RPM > 0:
+        now = _time.monotonic()
+        window = _TOOL_WINDOW.setdefault(tool, deque(maxlen=_TOOL_RPM + 10))
+        window.append(now)
+        cutoff = now - 60.0
+        recent_count = sum(1 for t in window if t >= cutoff)
+        if recent_count > _TOOL_RPM:
+            return (
+                f"[rate-limit] '{tool}' called {recent_count}x in the last 60s "
+                f"(limit: {_TOOL_RPM}/min). Slow down or increase PRAETOR_TOOL_RPM."
+            )
+
     sig = f"{tool}::{key}"
     _RECENT.append(sig)
     count = sum(1 for s in _RECENT if s == sig)

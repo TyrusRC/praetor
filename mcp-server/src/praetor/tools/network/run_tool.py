@@ -147,6 +147,23 @@ async def run_sanctioned(
             "tool": binary, "target": target, "output_write_error": write_err}
 
 
+async def introspect_module(protocol: str, module: str, timeout: int = 30) -> dict:
+    """Query nxc module options: `nxc <protocol> -M <module> --options`.
+
+    Returns {ok, module, protocol, output} or {ok: False, error}.
+    """
+    if not _check_tool("nxc"):
+        return {"ok": False, "error": "nxc not installed"}
+    proto = protocol.lower().strip()
+    mod = module.strip()
+    if not proto or not mod:
+        return {"ok": False, "error": "protocol and module are required"}
+    cmd = ["nxc", proto, "-M", mod, "--options"]
+    stdout, stderr, rc = await _run_cmd(cmd, timeout=timeout, bypass_proxy=True)
+    return {"ok": rc == 0, "module": mod, "protocol": proto,
+            "output": stdout + (("\n" + stderr) if stderr.strip() else "")}
+
+
 def register(mcp: FastMCP) -> None:
 
     @mcp.tool()
@@ -183,3 +200,24 @@ def register(mcp: FastMCP) -> None:
         return (f"{res['tool']} (rc={res['rc']}) -> operator-log {res['oplog_id']}"
                 + (f"  output: {res['output_path']}" if res["output_path"] else "")
                 + f"\n--- output tail ---\n{tail}")
+
+    @mcp.tool()
+    async def nxc_module_options(
+        protocol: str,
+        module: str,
+        timeout: int = 30,
+    ) -> str:
+        """Show options for a netexec module: nxc <protocol> -M <module> --options.
+
+        Use before running a module to discover its required/optional parameters.
+        Common protocols: smb, ldap, mssql, ssh, rdp, ftp, vnc, winrm, wmi.
+
+        Args:
+            protocol: nxc protocol (smb, ldap, mssql, ...).
+            module: module name (spider_plus, timeroast, mssql_priv, ...).
+            timeout: seconds (default 30).
+        """
+        res = await introspect_module(protocol, module, timeout)
+        if not res["ok"]:
+            return f"Error: {res.get('error', 'unknown')}"
+        return f"nxc {res['protocol']} -M {res['module']} --options\n{res['output']}"

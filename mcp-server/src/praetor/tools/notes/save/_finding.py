@@ -210,15 +210,29 @@ def register(mcp: FastMCP):
         if eq_notice:
             result = f"{result}\n\n{eq_notice}"
 
-        # Post-save chain detection: auto-detect escalation chains.
+        # Post-save hooks: incremental graph + chain detection (G1 + G2).
         if resolved_domain:
+            finding_dict = {
+                "id": "",
+                "vuln_type": vuln_type, "endpoint": endpoint,
+                "parameter": parameter, "severity": severity,
+                "status": status, "chain_with": chain_with or [],
+                "title": title,
+            }
+            # G1: incremental graph append (one node + edges, no full re-scan).
+            try:
+                import asyncio
+                from praetor.tools.intel.findings_graph import append_finding_to_graph
+                new_edges = await asyncio.to_thread(
+                    append_finding_to_graph, resolved_domain, finding_dict)
+                if new_edges:
+                    result = f"{result}\n\nGraph: {new_edges} new edge(s) added."
+            except Exception:
+                pass  # fail-open: graph is advisory
+
+            # G2: auto-detect escalation chains.
             try:
                 from praetor.tools.exploit._chain_detector import detect_chains_for_finding
-                finding_dict = {
-                    "vuln_type": vuln_type, "endpoint": endpoint,
-                    "parameter": parameter, "severity": severity,
-                    "status": status, "chain_with": chain_with or [],
-                }
                 chains = detect_chains_for_finding(resolved_domain, finding_dict)
                 if chains:
                     names = [c.get("pattern", "?") for c in chains[:3]]

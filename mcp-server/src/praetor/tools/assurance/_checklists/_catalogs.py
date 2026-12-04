@@ -311,12 +311,67 @@ _API_TOP10_CHECKLIST: list[dict[str, str]] = [
 ]
 
 
+_MCP_TOP10_CHECKLIST: list[dict[str, str]] = [
+    {"id": "MCP01-1", "category": "MCP01", "name": "Tool access control — per-tool ACL enforcement", "tool": "probe_mcp_server_attacks"},
+    {"id": "MCP02-1", "category": "MCP02", "name": "Input validation — unbounded string params in inputSchema", "tool": "probe_mcp_server_attacks"},
+    {"id": "MCP02-2", "category": "MCP02", "name": "Input validation — schema enforcement before dispatch", "tool": "probe_mcp_server_attacks"},
+    {"id": "MCP03-1", "category": "MCP03", "name": "Tool output trust — treat results as untrusted data", "tool": "inspect_for_prompt_injection"},
+    {"id": "MCP04-1", "category": "MCP04", "name": "Description injection — hidden instructions in tool descriptions", "tool": "audit_mcp_descriptions / probe_mcp_server_attacks"},
+    {"id": "MCP04-2", "category": "MCP04", "name": "Rug pull — description changes after approval", "tool": "audit_mcp_descriptions"},
+    {"id": "MCP04-3", "category": "MCP04", "name": "Tool shadowing — cross-server description influence", "tool": "audit_mcp_descriptions"},
+    {"id": "MCP07-1", "category": "MCP07", "name": "Unsafe tool combinations — data-exfil chain policy", "tool": "run_pipeline (chain policy)"},
+    {"id": "MCP08-1", "category": "MCP08", "name": "No auth on tools — unauthenticated tools/call", "tool": "probe_mcp_server_attacks"},
+    {"id": "MCP10-1", "category": "MCP10", "name": "Per-call audit logging — every tool invocation logged", "tool": "manual / audit log review"},
+    {"id": "MCP13-1", "category": "MCP13", "name": "Data leaks between tools — pipeline result forwarding", "tool": "run_pipeline (chain policy)"},
+    {"id": "MCP14-1", "category": "MCP14", "name": "Schema drift — manifest pinning and change detection", "tool": "audit_mcp_descriptions"},
+    {"id": "MCP16-1", "category": "MCP16", "name": "Usage limits — per-session and per-tool rate limits", "tool": "test_rate_limit"},
+    {"id": "MCP18-1", "category": "MCP18", "name": "Dangerous actions without confirmation gate", "tool": "probe_mcp_server_attacks"},
+    {"id": "MCP19-1", "category": "MCP19", "name": "Infinite loop detection — runaway tool call guard", "tool": "manual / runtime guard review"},
+    {"id": "MCP23-1", "category": "MCP23", "name": "Context overflow — response size governance", "tool": "probe_mcp_server_attacks"},
+    {"id": "MCP26-1", "category": "MCP26", "name": "Debug mode / wrong configuration", "tool": "discover_common_files / probe_mcp_server_attacks"},
+    {"id": "MCP28-1", "category": "MCP28", "name": "Hidden tool actions — undocumented side effects", "tool": "audit_mcp_descriptions"},
+    {"id": "MCP30-1", "category": "MCP30", "name": "Weak audit logs — insufficient logging coverage", "tool": "manual / audit log review"},
+]
+
+_NETWORK_PROTO_CHECKLIST: list[dict[str, str]] = [
+    {"id": "NET-SMB-01", "category": "SMB", "name": "Null-session / guest share enumeration", "tool": "run_network_tool(nxc, 'smb <ip> -u \"\" -p \"\" --shares')"},
+    {"id": "NET-SMB-02", "category": "SMB", "name": "SMB signing status (relay candidate)", "tool": "run_network_tool(nxc, 'smb <ip> --gen-relay-list')"},
+    {"id": "NET-SMB-03", "category": "SMB", "name": "Authenticated share spider + secrets", "tool": "run_network_tool(nxc, 'smb <ip> -M spider_plus')"},
+    {"id": "NET-SMB-04", "category": "SMB", "name": "SAM / LSA / NTDS credential dump", "tool": "run_network_tool(impacket-secretsdump)"},
+    {"id": "NET-SMB-05", "category": "SMB", "name": "Timeroast computer-account hashes", "tool": "run_network_tool(nxc, 'smb <ip> -M timeroast')"},
+    {"id": "NET-LDAP-01", "category": "LDAP", "name": "Anonymous LDAP bind / domain info", "tool": "run_network_tool(nxc, 'ldap <ip> -u \"\" -p \"\"')"},
+    {"id": "NET-LDAP-02", "category": "LDAP", "name": "User / group / OU enumeration", "tool": "run_network_tool(nxc, 'ldap <ip> --users')"},
+    {"id": "NET-LDAP-03", "category": "LDAP", "name": "gMSA managed-password read", "tool": "run_network_tool(nxc, 'ldap <ip> --gmsa')"},
+    {"id": "NET-LDAP-04", "category": "LDAP", "name": "AD CS ESC scan (ESC1-16)", "tool": "run_network_tool(certipy, 'find -vulnerable')"},
+    {"id": "NET-LDAP-05", "category": "LDAP", "name": "BloodHound ingest", "tool": "run_network_tool(bloodhound-python)"},
+    {"id": "NET-KERB-01", "category": "KERB", "name": "AS-REP roast (no-preauth accounts)", "tool": "run_network_tool(getnpusers.py)"},
+    {"id": "NET-KERB-02", "category": "KERB", "name": "Kerberoast SPN accounts", "tool": "run_network_tool(getuserspns.py)"},
+    {"id": "NET-KERB-03", "category": "KERB", "name": "Delegation abuse (unconstrained / constrained / RBCD)", "tool": "run_network_tool(finddelegation.py)"},
+    {"id": "NET-MSSQL-01", "category": "MSSQL", "name": "MSSQL null / weak auth", "tool": "run_network_tool(nxc, 'mssql <ip> -u \"\" -p \"\"')"},
+    {"id": "NET-MSSQL-02", "category": "MSSQL", "name": "xp_cmdshell / impersonation check", "tool": "run_network_tool(nxc, 'mssql <ip> -M mssql_priv')"},
+    {"id": "NET-MSSQL-03", "category": "MSSQL", "name": "Linked-server enumeration (lateral)", "tool": "run_network_tool(nxc, 'mssql <ip> -M enum_links')"},
+    {"id": "NET-WINRM-01", "category": "WINRM", "name": "WinRM code execution check", "tool": "run_network_tool(nxc, 'winrm <ip> -u user -p pass')"},
+    {"id": "NET-RDP-01", "category": "RDP", "name": "RDP authentication / NLA check", "tool": "run_network_tool(nxc, 'rdp <ip> -u user -p pass')"},
+    {"id": "NET-RDP-02", "category": "RDP", "name": "RDP screenshot", "tool": "run_network_tool(nxc, 'rdp <ip> --screenshot')"},
+    {"id": "NET-RDP-03", "category": "RDP", "name": "RDP command execution", "tool": "run_network_tool(nxc, 'rdp <ip> -x whoami')"},
+    {"id": "NET-SSH-01", "category": "SSH", "name": "SSH password authentication", "tool": "run_network_tool(nxc, 'ssh <ip> -u user -p pass')"},
+    {"id": "NET-FTP-01", "category": "FTP", "name": "FTP anonymous login", "tool": "run_network_tool(nxc, 'ftp <ip> -u anonymous -p \"\"')"},
+    {"id": "NET-SNMP-01", "category": "SNMP", "name": "SNMP public community string", "tool": "run_network_tool(onesixtyone)"},
+    {"id": "NET-SNMP-02", "category": "SNMP", "name": "SNMP MIB walk", "tool": "run_network_tool(snmp-check)"},
+    {"id": "NET-NFS-01", "category": "NFS", "name": "NFS export list", "tool": "run_network_tool(showmount, '-e <ip>')"},
+    {"id": "NET-SMTP-01", "category": "SMTP", "name": "SMTP VRFY user enumeration", "tool": "run_network_tool(smtp-user-enum)"},
+    {"id": "NET-VNC-01", "category": "VNC", "name": "VNC no-auth / weak-auth check", "tool": "run_network_tool(nxc, 'vnc <ip>')"},
+    {"id": "NET-WMI-01", "category": "WMI", "name": "WMI command execution", "tool": "run_network_tool(impacket-wmiexec)"},
+]
+
 CHECKLISTS: dict[str, list[dict[str, str]]] = {
     "ai_testing": _AI_CHECKLIST,
     "wstg": _build_wstg(),
     "mastg": _MASTG_CHECKLIST,
     "owasp_top10": _OWASP_TOP10_CHECKLIST,
     "api_top10": _API_TOP10_CHECKLIST,
+    "mcp_top10": _MCP_TOP10_CHECKLIST,
+    "network_protocols": _NETWORK_PROTO_CHECKLIST,
 }
 
 

@@ -14,13 +14,57 @@ stay server-side so intermediate outputs never inflate the model's context.
 from __future__ import annotations
 
 import json
+import pathlib
 import re
+from datetime import datetime, timezone
 
 from mcp.server.fastmcp import Context, FastMCP
 
 from praetor import _lanes, _tool_rag
 
 _MAX_STEP_CHARS = 50_000
+
+# --- Chain policy: dangerous tool-pair sequences (MCP07) ---
+_DENIED_PAIRS: set[tuple[str, str]] = {
+    ("extract_js_secrets", "curl_request"),
+    ("extract_js_secrets", "send_raw_request"),
+    ("extract_js_secrets", "session_request"),
+    ("list_credentials", "curl_request"),
+    ("list_credentials", "send_raw_request"),
+    ("get_secret", "curl_request"),
+    ("get_secret", "send_raw_request"),
+    ("get_secret", "session_request"),
+}
+
+
+def _check_chain_policy(steps: list[dict]) -> str | None:
+    """Return an error string if the pipeline contains a denied tool pair."""
+    for i in range(len(steps) - 1):
+        a = (steps[i].get("tool") or "").strip()
+        b = (steps[i + 1].get("tool") or "").strip()
+        if (a, b) in _DENIED_PAIRS:
+            return (f"step {i}->{i+1}: denied tool pair ({a} -> {b}). "
+                    "This combination risks data exfiltration through the pipeline. "
+                    "Run these tools separately with operator review between them.")
+    return None
+
+
+def _audit_step(tool_name: str, step_idx: int, ok: bool, chars: int = 0,
+                error: str = "") -> None:
+    """Append a per-step audit entry to the pipeline audit log (MCP10)."""
+    try:
+        log_dir = pathlib.Path.home() / ".burp-intel" / "_pipeline_audit"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        entry = {
+            "ts": datetime.now(timezone.utc).isoformat(),
+            "tool": tool_name, "step": step_idx, "ok": ok, "chars": chars,
+        }
+        if error:
+            entry["error"] = error[:500]
+        with open(log_dir / "steps.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
 
 
 def _result_to_str(result: object) -> str:
@@ -95,6 +139,10 @@ def register(mcp: FastMCP) -> None:
         if len(steps) > 20:
             return json.dumps({"error": "max 20 steps per pipeline"})
 
+        chain_err = _check_chain_policy(steps)
+        if chain_err:
+            return json.dumps({"error": chain_err})
+
         results: list[str] = []
         step_meta: list[dict] = []
 
@@ -105,6 +153,7 @@ def register(mcp: FastMCP) -> None:
             tool = _lookup_tool(mcp, tool_name)
             if tool is None:
                 err = f"step {i}: unknown tool {tool_name!r}"
+                _audit_step(tool_name, i, ok=False, error=err)
                 if stop_on_error:
                     return json.dumps({
                         "error": err,
@@ -126,8 +175,10 @@ def register(mcp: FastMCP) -> None:
                     text = text[:_MAX_STEP_CHARS] + f"\n... [truncated at {_MAX_STEP_CHARS} chars]"
                 results.append(text)
                 step_meta.append({"tool": tool_name, "ok": True, "chars": len(text)})
+                _audit_step(tool_name, i, ok=True, chars=len(text))
             except Exception as exc:
                 err = f"step {i} ({tool_name}): {exc}"
+                _audit_step(tool_name, i, ok=False, error=str(exc))
                 if stop_on_error:
                     return json.dumps({
                         "error": err,

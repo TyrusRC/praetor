@@ -13,6 +13,9 @@ Edge types:
 
 Output is markdown for human review plus a JSON file written under
 `.burp-intel/_graph/graph.json` for programmatic re-read.
+
+`append_finding_to_graph` is the incremental path — called from save_finding
+to add one node + its edges without a full re-scan.
 """
 
 import asyncio
@@ -22,6 +25,63 @@ from collections import defaultdict
 from mcp.server.fastmcp import FastMCP
 
 from ._internals import _atomic_write_json, _intel_root
+
+
+def append_finding_to_graph(domain: str, finding: dict) -> int:
+    """Incrementally add one finding to the graph. Returns new-edge count.
+
+    Loads the existing graph, appends a node for this finding, computes edges
+    against all existing nodes, and writes back. Runs synchronously (call from
+    asyncio.to_thread or a try/except fail-open wrapper).
+    """
+    graph_dir = _intel_root() / "_graph"
+    graph_path = graph_dir / "graph.json"
+    if graph_path.exists():
+        try:
+            graph = json.loads(graph_path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            graph = {"node_count": 0, "nodes": [], "edges": {}}
+    else:
+        graph_dir.mkdir(parents=True, exist_ok=True)
+        graph = {"node_count": 0, "nodes": [], "edges": {}}
+
+    fid = finding.get("id") or finding.get("title", "?")
+    node_id = f"{domain}#{fid}"
+    if any(n.get("id") == node_id for n in graph.get("nodes", [])):
+        return 0
+
+    new_node = {
+        "id": node_id,
+        "domain": domain,
+        "vuln_type": finding.get("vuln_type", "?"),
+        "severity": finding.get("severity", "?"),
+        "title": finding.get("title", ""),
+        "endpoint": finding.get("endpoint", ""),
+        "status": finding.get("status", "?"),
+    }
+    graph.setdefault("nodes", []).append(new_node)
+    graph["node_count"] = len(graph["nodes"])
+
+    new_edges = 0
+    edges = graph.setdefault("edges", {})
+    for existing in graph["nodes"]:
+        if existing["id"] == node_id:
+            continue
+        if finding.get("vuln_type") and finding["vuln_type"] == existing.get("vuln_type"):
+            edges.setdefault("shares_vuln_class", []).append(
+                {"src": node_id, "dst": existing["id"], "via": finding["vuln_type"]})
+            new_edges += 1
+        if (finding.get("endpoint") and finding["endpoint"] == existing.get("endpoint")
+                and finding.get("parameter", "") == existing.get("parameter", "")):
+            edges.setdefault("same_endpoint", []).append(
+                {"src": node_id, "dst": existing["id"], "via": finding["endpoint"]})
+            new_edges += 1
+    for chain_id in (finding.get("chain_with") or []):
+        edges.setdefault("chain", []).append({"src": node_id, "dst": chain_id})
+        new_edges += 1
+
+    _atomic_write_json(graph_path, graph)
+    return new_edges
 
 
 def register(mcp: FastMCP):

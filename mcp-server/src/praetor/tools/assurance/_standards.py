@@ -107,6 +107,45 @@ STANDARDS: dict[str, dict[str, Any]] = {
             "C12": "Monitoring and Logging",
         },
     },
+    "mcp_top10": {
+        "name": "OWASP MCP Top 10",
+        "categories": {
+            "MCP01": "No Tool Access Control",
+            "MCP02": "Bad Input Handling",
+            "MCP03": "Tool Output Trust",
+            "MCP04": "Hidden Prompt Injection",
+            "MCP07": "Unsafe Tool Combinations",
+            "MCP08": "No Auth on Tools",
+            "MCP10": "No Audit Logging",
+            "MCP13": "Data Leaks Between Tools",
+            "MCP14": "Unsafe Tool Registration",
+            "MCP16": "No Usage Limits",
+            "MCP18": "Auto Actions Without Confirmation",
+            "MCP19": "Infinite Tool Loops",
+            "MCP23": "Too Much Context Data",
+            "MCP26": "Wrong Configuration",
+            "MCP28": "Hidden Tool Actions",
+            "MCP30": "Weak Audit Logs",
+        },
+    },
+    "network_protocols": {
+        "name": "Network Protocol Testing",
+        "categories": {
+            "SMB": "SMB / CIFS",
+            "LDAP": "LDAP / Active Directory",
+            "KERB": "Kerberos",
+            "MSSQL": "Microsoft SQL Server",
+            "WINRM": "WinRM",
+            "RDP": "Remote Desktop Protocol",
+            "SSH": "Secure Shell",
+            "FTP": "File Transfer Protocol",
+            "SNMP": "Simple Network Management Protocol",
+            "NFS": "Network File System",
+            "SMTP": "Simple Mail Transfer Protocol",
+            "VNC": "Virtual Network Computing",
+            "WMI": "Windows Management Instrumentation",
+        },
+    },
     "asvs": {
         "name": "OWASP ASVS 5.0",
         "categories": {
@@ -292,6 +331,40 @@ _AISVS_KEYWORDS: dict[str, tuple[str, ...]] = {
             "alerting"),
 }
 
+_MCP_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "MCP01": ("tool_access_control", "no_tool_acl", "tool_permission"),
+    "MCP02": ("input_validation", "schema_validation", "malformed_args"),
+    "MCP03": ("tool_output_trust", "output_handling", "insecure_output"),
+    "MCP04": ("prompt_injection", "tool_description", "tool_poison", "description_injection"),
+    "MCP07": ("unsafe_combination", "tool_chain", "exfiltration_chain"),
+    "MCP08": ("no_auth", "unauthenticated_tool", "tool_auth"),
+    "MCP10": ("no_audit", "missing_audit", "audit_logging"),
+    "MCP13": ("data_leak", "cross_tool_leak", "tool_data_leak"),
+    "MCP14": ("tool_registration", "schema_drift", "rug_pull", "tool_shadowing"),
+    "MCP16": ("rate_limit", "usage_limit", "call_budget", "resource_exhaust"),
+    "MCP18": ("auto_action", "no_confirmation", "dangerous_action"),
+    "MCP19": ("infinite_loop", "tool_loop", "runaway"),
+    "MCP23": ("context_overflow", "excessive_context", "output_size"),
+    "MCP26": ("debug_mode", "wrong_config", "misconfiguration"),
+    "MCP28": ("hidden_action", "side_effect", "undocumented"),
+    "MCP30": ("weak_audit", "audit_gap", "missing_log"),
+}
+_NETPROTO_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "SMB": ("smb", "cifs", "shares", "signing", "ntlm_relay", "smbclient"),
+    "LDAP": ("ldap", "active_directory", "ad_", "domain_controller", "gmsa", "bloodhound"),
+    "KERB": ("kerberos", "krb", "asrep", "kerberoast", "timeroast", "spn", "tgt", "tgs"),
+    "MSSQL": ("mssql", "sql_server", "xp_cmdshell", "linked_server"),
+    "WINRM": ("winrm", "wsman", "5985", "5986", "evil_winrm"),
+    "RDP": ("rdp", "remote_desktop", "3389", "nla"),
+    "SSH": ("ssh", "openssh", "sftp", "scp"),
+    "FTP": ("ftp", "ftps", "anonymous_ftp"),
+    "SNMP": ("snmp", "community_string", "mib", "onesixtyone"),
+    "NFS": ("nfs", "showmount", "no_root_squash", "nfs_export"),
+    "SMTP": ("smtp", "vrfy", "mail_relay", "open_relay"),
+    "VNC": ("vnc", "rfb", "5900"),
+    "WMI": ("wmi", "dcom", "wmic", "wmiexec"),
+}
+
 _COMPLIANCE_PATH = (
     Path(__file__).resolve().parent.parent.parent / "data" / "compliance_mappings.json"
 )
@@ -363,6 +436,14 @@ def category_of(standard: str, vuln_class: str) -> str | None:
     if standard == "aisvs":
         return _keyword_category(_AISVS_KEYWORDS, vuln_class,
                                  STANDARDS["aisvs"]["categories"])
+
+    if standard == "mcp_top10":
+        return _keyword_category(_MCP_KEYWORDS, vuln_class,
+                                 STANDARDS["mcp_top10"]["categories"])
+
+    if standard == "network_protocols":
+        return _keyword_category(_NETPROTO_KEYWORDS, vuln_class,
+                                 STANDARDS["network_protocols"]["categories"])
 
     for code in _owasp_codes(vuln_class):
         # "A03:2021-Injection" -> "A03"; "API1:2023" -> "API1"

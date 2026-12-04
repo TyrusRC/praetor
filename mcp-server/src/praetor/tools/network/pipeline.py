@@ -15,6 +15,56 @@ from ._routing import DEFAULT_USERLIST, extract_leads, extract_loot, is_web, pla
 from .nmap import nmap_scan
 from .run_tool import run_sanctioned
 
+
+def _inject_jitter(tool: str, args: str, jitter: str) -> str:
+    """Append --jitter to nxc/netexec commands when a jitter value is set."""
+    if not jitter:
+        return args
+    if tool.lower() in ("nxc", "netexec", "crackmapexec") and "--jitter" not in args:
+        return f"{args} --jitter {jitter}"
+    return args
+
+
+def _load_loot_hashes(domain: str) -> list[tuple[str, str]]:
+    """Pull NT hashes from the loot store for pass-the-hash.
+
+    Returns [(username, nthash), ...] deduped. The loot store writes
+    ntlm_hash values as 'lm:nt' or bare 32-char hex. pwdump/secretsdump
+    rows follow 'user:rid:lm:nt:::' format.
+    """
+    pairs: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    try:
+        from praetor.tools.redteam._oplog import read_loot
+        for row in read_loot(domain):
+            if row.get("type") not in ("ntlm_hash", "dumped_hashes"):
+                continue
+            stored = row.get("stored_path", "")
+            if not stored:
+                continue
+            from pathlib import Path
+            p = Path(stored)
+            if not p.exists():
+                continue
+            for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                parts = line.split(":")
+                if len(parts) >= 4 and len(parts[3]) == 32:
+                    user, nt = parts[0], parts[3]
+                elif len(parts) == 2 and len(parts[1]) == 32:
+                    user, nt = "", parts[1]
+                else:
+                    continue
+                if nt not in seen:
+                    seen.add(nt)
+                    pairs.append((user or "administrator", nt))
+    except Exception:
+        pass
+    return pairs
+
+
 _DEPTH_FLAGS = {
     "quick": "-Pn -T4 --top-ports 100",
     "standard": "-sV -Pn -T4",
@@ -59,6 +109,8 @@ def register(mcp: FastMCP) -> None:
         creds: str = "",
         depth: str = "standard",
         skip_covered: bool = True,
+        jitter: str = "",
+        auto_pth: bool = True,
         timeout: int = 900,
     ) -> str:
         """Chained network kill-chain: discover -> route -> enumerate -> leads.
@@ -66,9 +118,10 @@ def register(mcp: FastMCP) -> None:
         The one-call entrypoint for the network lane. Scans the target, then for
         each open service automatically runs the enumeration tool that fits it
         (SMB->enum4linux-ng/nxc, LDAP->anon bind, RPC->null user enum, MSSQL,
-        SNMP, ...), extracts leads (anon access, roastable hashes, SMB signing
-        off, Pwn3d!), auto-loots hashes, and bridges HTTP(S) services to the web
-        lane. Every step is recorded in the operator log with ATT&CK.
+        SNMP, RDP, FTP, VNC, WMI, ...), extracts leads (anon access, roastable
+        hashes, SMB signing off, Pwn3d!), auto-loots hashes, and bridges HTTP(S)
+        services to the web lane. Every step is recorded in the operator log
+        with ATT&CK.
 
         Args:
             target: IP / CIDR / hostname.
@@ -78,6 +131,10 @@ def register(mcp: FastMCP) -> None:
             depth: 'quick' (top-100), 'standard' (-sV, default), 'deep' (-p- -sC).
             skip_covered: skip (host, service, tool) tuples already run this
                 engagement (default True) — keeps re-runs fast.
+            jitter: delay range for nxc (e.g. '1-3' seconds). Appended as
+                --jitter to netexec/nxc commands. Blank = no jitter.
+            auto_pth: auto-source NT hashes from the loot store for
+                pass-the-hash steps (default True).
             timeout: per-tool seconds (default 900 for the scan; enum steps 300).
 
         Returns a phased summary: hosts/services, enum runs (oplog ids), leads,
@@ -95,6 +152,12 @@ def register(mcp: FastMCP) -> None:
         cdom, cuser, cpass = _parse_creds(creds)
         covered = _load_covered(resolved) if skip_covered else set()
 
+        # N1: auto-source NT hashes from loot store for pass-the-hash steps.
+        hash_pairs = _load_loot_hashes(resolved) if auto_pth else []
+        have_hash = bool(hash_pairs)
+        first_hash_user = hash_pairs[0][0] if hash_pairs else ""
+        first_hash_nt = hash_pairs[0][1] if hash_pairs else ""
+
         enum_runs: list[dict] = []
         leads: list[dict] = []
         loot_ids: list[str] = []
@@ -105,13 +168,14 @@ def register(mcp: FastMCP) -> None:
             ip = host["ip"]
             # Per-host interpolation context: base vars plus any value a step
             # captures for a chained follow-up (e.g. SNMP community -> snmp-check).
-            ctx = {"ip": ip, "domain": cdom, "user": cuser, "password": cpass,
-                   "creds": creds, "userlist": DEFAULT_USERLIST}
+            ctx = {"ip": ip, "domain": cdom, "user": cuser or first_hash_user,
+                   "password": cpass, "creds": creds, "userlist": DEFAULT_USERLIST,
+                   "nthash": first_hash_nt}
             for port in host["ports"]:
                 svc, pnum = port.get("service", ""), port.get("port", 0)
                 if is_web(svc, pnum):
                     continue  # handled by the web-lane bridge
-                for step in plans_for(svc, pnum, have_creds):
+                for step in plans_for(svc, pnum, have_creds, have_hash=have_hash):
                     tool = step["tool"]
                     sig = (ip, svc, tool)
                     if skip_covered and sig in covered:
@@ -121,7 +185,7 @@ def register(mcp: FastMCP) -> None:
                     # host captured its prerequisite value — never fires blind.
                     if step.get("needs") and step["needs"] not in ctx:
                         continue
-                    args = step["args"].format(**ctx)
+                    args = _inject_jitter(tool, step["args"].format(**ctx), jitter)
                     res = await run_sanctioned(
                         tool, args, resolved, target=ip,
                         description=f"{step['why']} ({svc}/{pnum})", timeout=300)
