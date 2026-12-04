@@ -36,7 +36,7 @@ LLM client <- stdio MCP -> server ─┤─ non-HTTP lane ─> burp-expedition e
 - **Web lane:** REST API on `:8111`, HTTP tunneled through Burp's proxy (`:8080`). Every probe appears in Proxy history with a Logger index.
 - **Non-HTTP lane:** [burp-expedition](https://github.com/TyrusRC/burp-expedition) — TCP/UDP proxy with per-protocol dissectors (Redis, PostgreSQL, MySQL, MongoDB, MQTT, Modbus, DNP3, DNS, WebSocket, Protobuf, HTTP/2, STUN, QUIC). Intercept, replay, fuzz, match-replace on raw wire protocols. Its Control API (`:18112`) is opt-in — start Burp with `EXPEDITION_API_ENABLE=1` in its environment so the `tcp_*` tools can reach it (`EXPEDITION_API_DISABLE=1` force-disables; `EXPEDITION_API_PORT` overrides the port).
 - **Network lane:** tools run directly; each action is ATT&CK-tagged in the operator log.
-- **[Haruspex](https://github.com/TyrusRC/haruspex):** optional local decision model for probe ranking and finding enrichment. Falls back to deterministic ordering when off.
+- **[Haruspex](https://github.com/TyrusRC/haruspex):** optional local decision model for probe ranking and finding enrichment. **Disabled by default** — a local engine requires explicit opt-in (`PRAETOR_DECISION_PROVIDER=jev`) because it needs GPU/CPU resources. A remote API key auto-enables without local overhead. Falls back to deterministic ordering when off.
 
 ## Features
 
@@ -75,6 +75,11 @@ LLM client <- stdio MCP -> server ─┤─ non-HTTP lane ─> burp-expedition e
 - Protocol probes: `probe_redis_unauth`, `probe_mysql_unauth`, `probe_mongodb_unauth`, `probe_mqtt_unauth`, `probe_memcached_unauth` — test auth on discovered services
 - Sanctioned runner for impacket, netexec, responder, BloodHound, certipy, kerbrute, evil-winrm, dnscat2
 - Named host-hardening checks over that same sanctioned runner: `check_linux_hardening` (PAM, auditd, package-manager policy — 29 checks via `netexec ssh -x`) and `check_windows_hardening` (LSA protection, Credential Guard, WDigest, cached logons, AppLocker, PowerShell logging, AlwaysInstallElevated, UAC — 9 checks via `netexec smb -x reg query`)
+- **Pass-the-hash**: automatic NT hash sourcing from loot store — `run_network_recon(auto_pth=True)` pulls dumped hashes and runs `-H` variants for SMB, LDAP, MSSQL, WinRM, RDP, WMI
+- **Protocol-aware outcome parsing**: nxc `Pwn3d!` output is classified by protocol — SMB local admin, WinRM code exec, MSSQL sysadmin, RDP admin, SSH root — each with specific next-step guidance
+- **Service plans for 13 protocols**: SMB, LDAP, Kerberos, MSRPC, MSSQL, SNMP, NFS, SMTP, WinRM, RDP, FTP, VNC, WMI
+- **Jitter/throttle**: `run_network_recon(jitter='1-3')` appends `--jitter` to all nxc commands
+- **Module introspection**: `nxc_module_options(protocol, module)` queries `nxc -M <mod> --options` to discover module parameters before use
 - Credential capture → offline crack → store → reuse loop
 - BloodHound/certipy ingestion into ATT&CK-tagged operator log
 - Non-HTTP protocol testing via burp-expedition: relay, intercept, fuzz, repeat, search, annotate, session export for TCP/UDP services
@@ -93,6 +98,9 @@ LLM client <- stdio MCP -> server ─┤─ non-HTTP lane ─> burp-expedition e
 
 **Server-Side Pipeline**
 - `run_pipeline` executes a sequence of tool calls in one MCP round trip — N calls compressed to 1. Only the final result enters model context; intermediate results stay server-side. Supports result forwarding between steps (`$prev`, `$step.N`). Max 20 steps per pipeline
+- **Chain policy (MCP07)**: a denylist of dangerous tool-pair sequences (e.g. `extract_js_secrets` → `curl_request`) blocks data-exfiltration pipelines before execution
+- **Per-step audit logging (MCP10)**: every inner tool dispatch writes a JSONL entry to `~/.burp-intel/_pipeline_audit/steps.jsonl` with timestamp, tool name, step index, success/failure, and output size
+- **Call-budget governor (MCP16)**: session-wide call cap (`PRAETOR_CALL_CAP`, default 3000) + per-tool rate limit (`PRAETOR_TOOL_RPM`, default 60/min) prevents runaway token burn
 - `describe_tools` returns full input schemas for multiple tools in one call — batch lazy-loading for hosts that defer schema resolution
 
 **Reporting & Evidence**
@@ -103,6 +111,7 @@ LLM client <- stdio MCP -> server ─┤─ non-HTTP lane ─> burp-expedition e
 - Reports: pentest, red-team, compliance (PCI-DSS, SOC2, HIPAA, GDPR, OWASP)
 - Export: SARIF, JUnit XML, HTML engagement graph, platform-specific (HackerOne, Bugcrowd)
 - Import: `import_scan_results` merges findings from 8 formats — vigil, groma, nuclei (JSONL), nessus, sarif, burp (issues XML), openvas, zap — into the save-finding pipeline with dedup
+- **Incremental findings graph**: `save_finding` automatically appends the new node and its edges (shares_vuln_class, same_endpoint, chain) to `_graph/graph.json` — no full re-scan needed. `build_findings_graph` still available for a complete rebuild
 - Engagement narrative graph (goal→intent→fact→finding→asset) with interactive HTML viewer
 
 **Protocol & Transport**
@@ -115,7 +124,8 @@ LLM client <- stdio MCP -> server ─┤─ non-HTTP lane ─> burp-expedition e
 **Additional Lanes**
 - **Mobile:** Frida + adb dynamic testing, APK decompile, deep-link and WebView abuse. Full MASTG via [centurion](https://github.com/TyrusRC/centurion)
 - **Cloud:** config-posture audit (prowler, ScoutSuite, CloudSploit), active collectors (pacu, azurehound, gcp_scanner), anonymous public-bucket enumeration, IaC scanning, container/K8s security
-- **LLM/MCP:** prompt injection, tool poisoning, system-prompt leakage, OWASP LLM/AI Top 10, LLM fingerprinting (model/provider identification via behavioral probes), LLM tool-abuse testing (function call injection, excessive agency, tool parameter injection). Inspired by [Anticells Red MCP](https://github.com/nicholasgcoles/anticells-red-mcp) template catalogs
+- **LLM/MCP:** prompt injection, tool poisoning, system-prompt leakage, OWASP LLM/AI Top 10, LLM fingerprinting (model/provider identification via behavioral probes), LLM tool-abuse testing (function call injection, excessive agency, tool parameter injection). Inspired by [Anticells Red MCP](https://github.com/nicholasgcoles/anticells-red-mcp) template catalogs. **MCP Top 10 checklist** (19 test cases covering MCP01–MCP30: tool access control, input validation, description injection, rug pull, chain policy, audit logging, rate limits, schema drift) available via `/checklist mcp_top10`
+- **Network protocol checklist**: 32 test cases across 13 protocols (SMB, LDAP, Kerberos, MSSQL, WinRM, RDP, SSH, FTP, SNMP, NFS, SMTP, VNC, WMI) mapped to Praetor tools, available via `/checklist network_protocols`
 - **Fuzzing:** structure-aware file upload fuzzing, AFL integration, crash triage, TCP/UDP protocol fuzzing via expedition
 - **Supply chain:** `scan_model_artifacts` (pickle/safetensors opcode scan — flags RCE-on-load without executing the file), `check_binary_hardening` (NX/PIE/RELRO/canary via checksec), `check_dependency_typosquat` (name-distance check for typosquat/slopsquat dependencies), `audit_github_org_settings`/`audit_github_repo_settings` (branch protection, 2FA enforcement, environment approval gates, secrets/deploy-key inventory via the GitHub REST API)
 
@@ -247,12 +257,14 @@ All optional. The core hunt loop runs with no keys.
 | `PRAETOR_TOOL_RAG` | off | BM25-based tool filtering — projects 300+ tools to top-k most relevant per intent (set `1` to enable) |
 | `PRAETOR_TOOL_RAG_TOPK` | 20 | Number of non-core tools to keep visible when Tool RAG is enabled (5–200) |
 | `PRAETOR_EVASION` | light | Request evasion profile: off / light / moderate / full — randomizes traffic patterns to avoid blue-team fingerprinting |
+| `PRAETOR_CALL_CAP` | 3000 | Session-wide tool call cap (MCP16 budget governor) |
+| `PRAETOR_TOOL_RPM` | 60 | Per-tool calls-per-minute rate limit (MCP16) |
 
 Full list with OSINT keys, Ghostwriter auth, and CI options in `.env.example`.
 
 ### Decision engine
 
-Three backends (auto-selected, best first): local [Haruspex](https://github.com/TyrusRC/haruspex) model, any `PRAETOR_LLM_*` provider (including local Ollama), or off (deterministic ordering). The engine orders probes and enriches verdicts — it never drops coverage.
+Three backends (auto-selected, best first): local [Haruspex](https://github.com/TyrusRC/haruspex) model, any `PRAETOR_LLM_*` provider (including local Ollama), or off (deterministic ordering). The engine orders probes and enriches verdicts — it never drops coverage. **Local Haruspex is off by default** — set `PRAETOR_DECISION_PROVIDER=jev` to opt in (requires GPU or strong CPU). A remote API key (`AI_GATEWAY_API_KEY`) auto-enables the hosted gateway with no local resource cost.
 
 ## Knowledge Base
 
