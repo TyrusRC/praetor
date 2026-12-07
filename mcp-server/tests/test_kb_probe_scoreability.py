@@ -42,7 +42,12 @@ PASSIVE_ONLY_CONTEXTS = {
 
 
 def _active_kb_files() -> list[Path]:
-    return sorted(p for p in KB_DIR.glob("*.json") if p.stem not in _REFERENCE_ONLY)
+    # Skip underscore-prefixed files — they are index/meta artifacts
+    # (e.g. `_kb_index.json`), not probe KB files, and carry a different schema.
+    return sorted(
+        p for p in KB_DIR.glob("*.json")
+        if not p.name.startswith("_") and p.stem not in _REFERENCE_ONLY
+    )
 
 
 class ProbeScoreabilityTest(unittest.TestCase):
