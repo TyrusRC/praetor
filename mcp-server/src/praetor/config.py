@@ -42,6 +42,16 @@ BURP_API_TIMEOUT = _intenv("BURP_API_TIMEOUT", 30)
 BURP_PROXY_HOST = os.environ.get("BURP_PROXY_HOST", BURP_API_HOST)
 BURP_PROXY_PORT = _intenv("BURP_PROXY_PORT", 8080)
 
+# Host header to send when calling the Java extension's REST API. The extension's
+# DNS-rebinding guard only accepts 127.0.0.1 / ::1 / localhost. When BURP_API_HOST
+# is non-loopback (WSL NAT reaching Burp on Windows via a Windows-side port
+# forward, or a reverse-SSH setup), httpx would otherwise derive Host from the
+# URL and hit `host_not_allowed`. The MCP client uses this value when non-empty.
+# Default: empty -> client auto-spoofs `127.0.0.1:<BURP_API_PORT>` iff BURP_API_HOST
+# is non-loopback, and sends no override when it is loopback. Set explicitly only
+# to force a specific value (e.g. `localhost:8111`).
+BURP_API_HOST_HEADER = os.environ.get("BURP_API_HOST_HEADER", "")
+
 BASE_URL = f"http://{BURP_API_HOST}:{BURP_API_PORT}"
 BURP_PROXY_URL = f"http://{BURP_PROXY_HOST}:{BURP_PROXY_PORT}"
 

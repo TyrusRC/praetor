@@ -235,11 +235,60 @@ tcp_proxy_add_listener → (client traffic) → tcp_proxy_messages → tcp_repea
 
 ## Configuration
 
-### WSL (Burp on Windows)
+### Topologies
 
-**Mirrored mode (recommended):** Add `networkingMode=mirrored` to `%UserProfile%\.wslconfig`, restart WSL. Burp on `127.0.0.1:8111` is reachable from WSL with no changes.
+Praetor has two moving parts on the wire: the MCP server (talks to the Java extension's REST API on `:8111`) and tools that route through Burp Proxy (`:8080`). Both live inside Claude Code / your host; Burp runs wherever it runs.
 
-**NAT mode:** Set `BURP_API_HOST` to the Windows host IP, bind the extension to `0.0.0.0` with `-Dpraetor.allow_non_loopback_bind=true`.
+#### 1. Same machine (default)
+
+Burp and Claude Code on the same host. No config. The defaults in `.env.example` (`BURP_API_HOST=127.0.0.1`, `BURP_PROXY_HOST=127.0.0.1`) just work. The Java extension binds `127.0.0.1:8111` — unauthenticated, so loopback-only is the safe default.
+
+#### 2. Split — Claude Code on one host, Burp on another
+
+Two correct options. Pick ONE.
+
+**Option A — WSL mirrored networking (recommended when host is Windows).** Add `networkingMode=mirrored` to `%UserProfile%\.wslconfig`, `wsl --shutdown`, reopen. WSL `localhost` IS Windows `localhost`. All defaults work, no port forward, no Host-header tricks. Only trade-off: mirrored mode changes Docker/vpn behavior on some setups.
+
+**Option B — NAT + narrow port forward (WSL with mirrored off, or two separate machines).** Keep the extension's loopback-only bind (it is unauthenticated — never pass `-Dpraetor.allow_non_loopback_bind=true` on a network you don't own). Instead, put a narrow forwarder on the Burp host so only the trusted client-side NIC can reach it.
+
+**Step 1 — find the client-side NIC IP on the Burp host.** The forwarder must listen only on this IP (any other interface stays firewalled).
+
+- WSL on Windows: in Linux, `ip route show default | awk '{print $3}'` prints the Windows-side IP of the WSL vNIC. On Windows, `ipconfig` shows the matching `vEthernet (WSL)` adapter.
+- Two separate machines: use SSH port forwarding instead (step 2b) — no NIC pinning needed.
+
+Call this address `<CLIENT_NIC_IP>` below.
+
+**Step 2a — Windows (WSL case), admin PowerShell on the Burp host:**
+
+```
+netsh interface portproxy add v4tov4 listenport=8111  listenaddress=<CLIENT_NIC_IP> connectport=8111  connectaddress=127.0.0.1
+netsh interface portproxy add v4tov4 listenport=18112 listenaddress=<CLIENT_NIC_IP> connectport=18112 connectaddress=127.0.0.1
+New-NetFirewallRule -DisplayName "Praetor+Expedition WSL" -Direction Inbound -LocalPort 8111,18112 -Protocol TCP -Action Allow -Profile Any
+```
+
+Use `listenaddress=<CLIENT_NIC_IP>`, NOT `0.0.0.0` — a `0.0.0.0` forwarder grabs `127.0.0.1:8111` on the Burp host too and prevents the extension from binding (`Address already in use: bind` in Burp's extension log).
+
+Bind Burp's Proxy listener to **All interfaces** (Settings → Proxy → Proxy listeners → Edit `:8080`) so the client host can reach `<CLIENT_NIC_IP>:8080` too.
+
+**Step 2b — Two separate machines: SSH local forwarding instead.** No netsh, no firewall rule, scoped per-session:
+
+```
+ssh -L 8111:127.0.0.1:8111 -L 18112:127.0.0.1:18112 -L 8080:127.0.0.1:8080 user@burp-host
+# then on the client: BURP_API_HOST=127.0.0.1   (loopback via the tunnel — no Host spoof needed)
+```
+
+**Step 3 — client-side env:**
+
+```
+BURP_API_HOST=<CLIENT_NIC_IP>      # or 127.0.0.1 if using SSH -L
+BURP_API_PORT=8111
+BURP_PROXY_HOST=<CLIENT_NIC_IP>    # or 127.0.0.1 if using SSH -L
+BURP_PROXY_PORT=8080
+```
+
+**DNS-rebinding guard.** The extension refuses Host headers that are not `127.0.0.1 / ::1 / localhost` (a direct `curl http://<CLIENT_NIC_IP>:8111/api/health` returns `host_not_allowed`). The MCP client handles this automatically — when `BURP_API_HOST` is non-loopback it spoofs `Host: 127.0.0.1:<port>`. Only matters for operator-side ad-hoc `curl`: pass `-H 'Host: 127.0.0.1:8111'`.
+
+**Caveat for WSL NAT.** The WSL vNIC IP is reassigned on each Windows reboot. After a reboot, re-detect it and update both `.env` and the two `listenaddress=…` entries. SSH `-L` does not have this problem.
 
 ### Environment variables
 
@@ -248,6 +297,7 @@ All optional. The core hunt loop runs with no keys.
 | Variable | Default | Purpose |
 |---|---|---|
 | `BURP_API_HOST` / `PORT` | `127.0.0.1` / `8111` | Burp extension API |
+| `BURP_API_HOST_HEADER` | auto | Host header for the extension API (auto-spoofs loopback when BURP_API_HOST is non-loopback) |
 | `BURP_PROXY_HOST` / `PORT` | `127.0.0.1` / `8080` | Burp proxy listener |
 | `PRAETOR_LLM_PROVIDER` | — | LLM for analysis tools (openai/anthropic/ollama/gemini/deepseek/...) |
 | `PRAETOR_LLM_API_KEY` | — | LLM key (or use provider-native vars) |

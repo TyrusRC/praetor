@@ -27,9 +27,24 @@ async def _get_client() -> httpx.AsyncClient:
     if _shared_client is None:
         async with _shared_lock():
             if _shared_client is None:
+                # Praetor's Java-side DNS-rebinding guard only accepts Host headers
+                # 127.0.0.1 / ::1 / localhost. When BURP_API_HOST is a non-loopback
+                # address (WSL on Kali reaching Burp on Windows via a Windows-side
+                # netsh portproxy — reachable but off-loopback), httpx derives Host
+                # from the URL, the guard rejects it, and every call returns
+                # host_not_allowed. Force the Host header to loopback in that case.
+                # Explicit BURP_API_HOST_HEADER wins; otherwise auto-spoof only for
+                # a non-loopback BURP_API_HOST.
+                from .config import BURP_API_HOST, BURP_API_PORT, BURP_API_HOST_HEADER
+                extra: dict[str, str] = {}
+                if BURP_API_HOST_HEADER:
+                    extra["Host"] = BURP_API_HOST_HEADER
+                elif BURP_API_HOST not in ("127.0.0.1", "::1", "localhost"):
+                    extra["Host"] = f"127.0.0.1:{BURP_API_PORT}"
                 _shared_client = httpx.AsyncClient(
                     base_url=BASE_URL,
                     timeout=BURP_API_TIMEOUT,
+                    headers=extra or None,
                     # Align keepalive with the Java extension's fixed 24-thread pool.
                     limits=httpx.Limits(max_connections=32, max_keepalive_connections=24),
                 )
