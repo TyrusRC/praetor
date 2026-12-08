@@ -274,7 +274,8 @@ class TestAutoOrganizeOnConfirm(_SaveHarness):
 
     async def test_annotation_colour_encodes_severity(self):
         _, mock_post, _ = await self._save_capturing(
-            severity="HIGH", vuln_type="rce", impact="RCE as root")
+            severity="HIGH", vuln_type="rce",
+            impact="RCE as root — attacker runs arbitrary commands on the app server")
         ann = next(c for c in mock_post.call_args_list
                    if c.args[0] == "/api/annotations/set")
         self.assertEqual(ann.kwargs["json"]["color"], "RED")

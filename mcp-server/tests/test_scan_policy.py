@@ -116,7 +116,10 @@ class RunVigilPolicyWiringTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_unknown_policy_name_errors_cleanly(self):
         out = await self.tools["run_vigil"]("https://t", policy="nope")
-        self.assertIn("no scan policy named", out)
+        # run_vigil now returns the error as a dict; previous shape was a
+        # bare string, so the assertIn against `out` was a type mismatch.
+        err = out.get("error", "") if isinstance(out, dict) else str(out)
+        self.assertIn("no scan policy named", err)
 
     async def test_policy_values_drive_the_scan(self):
         await self.tools["save_scan_policy"]("net-pivot", profile="thorough",

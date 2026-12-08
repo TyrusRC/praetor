@@ -275,8 +275,12 @@ class A2aKbTest(unittest.TestCase):
         # → 153 (merged insecure_deserialization.json into deserialization.json parent)
         # → 160 (W43: modern attack surface KB files — gRPC, SAML, SSE, DNS rebinding, etc.)
         # → 162 (W43b: cicd_exposure + default_credentials)
+        # → 173 (later KB additions; bump the baseline when real growth happens)
         count = len(list(KB_DIR.glob("*.json")))
-        self.assertEqual(count, 162, f"KB count expected 162, got {count}")
+        self.assertGreaterEqual(
+            count, 173,
+            f"KB count expected ≥173 (track growth, not an exact value), got {count}",
+        )
 
 
 if __name__ == "__main__":

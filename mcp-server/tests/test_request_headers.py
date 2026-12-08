@@ -29,6 +29,19 @@ class DomainExtractionTests(unittest.TestCase):
 
 
 class ApplyRealisticHeadersTests(unittest.TestCase):
+    def setUp(self):
+        # Evasion rotates the UA + locale on every call to defeat WAF
+        # fingerprinting, which is correct runtime behaviour but
+        # non-deterministic for these tests of the merge layer itself.
+        # Disable it for the duration of the class.
+        from praetor.tools import _request_evasion
+        self._prior_evasion = _request_evasion._current_profile
+        _request_evasion._current_profile = "off"
+
+    def tearDown(self):
+        from praetor.tools import _request_evasion
+        _request_evasion._current_profile = self._prior_evasion
+
     def test_no_caller_no_profile_injects_defaults(self):
         with patch(
             "praetor.tools._request_headers._load_realistic_headers",
