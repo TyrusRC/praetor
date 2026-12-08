@@ -8,12 +8,44 @@ with one synthesis call that dedups by canonical key and reports sources.
 
 from __future__ import annotations
 
+import asyncio
+
 from mcp.server.fastmcp import FastMCP
 
 from praetor import client
 
 
 _BATCH_HARD_CAP = 30
+# Caps in-flight Burp fetches per batch call. Burp's REST layer is serialized
+# server-side for heavy analysis endpoints; 6 is the sweet spot between "serial
+# wall-time" and "swamp Burp".
+_BATCH_CONCURRENCY = 6
+
+
+async def _fetch_all(
+    idxs: list[int],
+    endpoint: str,
+    payload_fn,
+) -> tuple[dict[int, dict], dict[int, str]]:
+    """Fan out N independent Burp calls with a bounded semaphore, collect
+    results keyed by index. Errors are returned alongside successful
+    results so callers can report per-index diagnostics without aborting
+    the whole batch (current serial behaviour)."""
+    sem = asyncio.Semaphore(_BATCH_CONCURRENCY)
+
+    async def one(idx: int) -> tuple[int, dict]:
+        async with sem:
+            return idx, await client.post(endpoint, json=payload_fn(idx))
+
+    results = await asyncio.gather(*(one(i) for i in idxs))
+    ok: dict[int, dict] = {}
+    err: dict[int, str] = {}
+    for idx, data in results:
+        if "error" in data:
+            err[idx] = data["error"]
+        else:
+            ok[idx] = data
+    return ok, err
 
 
 def _normalize_indices(indices: list[int]) -> tuple[list[int], str | None]:
@@ -44,12 +76,13 @@ def register(mcp: FastMCP) -> None:
             return {"error": err}
 
         dedup: dict[tuple[str, str], dict] = {}
-        per_index_errors: dict[int, str] = {}
+        ok, per_index_errors = await _fetch_all(
+            idxs, "/api/analysis/js-secrets", lambda i: {"index": i},
+        )
 
         for idx in idxs:
-            data = await client.post("/api/analysis/js-secrets", json={"index": idx})
-            if "error" in data:
-                per_index_errors[idx] = data["error"]
+            data = ok.get(idx)
+            if data is None:
                 continue
             for s in data.get("secrets", []):
                 stype = s.get("type", "Unknown")
@@ -90,12 +123,13 @@ def register(mcp: FastMCP) -> None:
             "links": {},
             "external_urls": {},
         }
-        per_index_errors: dict[int, str] = {}
+        ok, per_index_errors = await _fetch_all(
+            idxs, "/api/analysis/endpoints", lambda i: {"index": i},
+        )
 
         for idx in idxs:
-            data = await client.post("/api/analysis/endpoints", json={"index": idx})
-            if "error" in data:
-                per_index_errors[idx] = data["error"]
+            data = ok.get(idx)
+            if data is None:
                 continue
             for key in buckets:
                 for item in data.get(key, []):
@@ -131,14 +165,14 @@ def register(mcp: FastMCP) -> None:
             return {"error": err}
 
         dedup: dict[str, dict] = {}
-        per_index_errors: dict[int, str] = {}
+        ok, per_index_errors = await _fetch_all(
+            idxs, "/api/extract-text/links",
+            lambda i: {"index": i, "filter": link_filter},
+        )
 
         for idx in idxs:
-            data = await client.post("/api/extract-text/links", json={
-                "index": idx, "filter": link_filter,
-            })
-            if "error" in data:
-                per_index_errors[idx] = data["error"]
+            data = ok.get(idx)
+            if data is None:
                 continue
             for link in data.get("links", []):
                 url = link.get("url") or ""

@@ -12,12 +12,15 @@ attempt to replay the same access via:
 Each successful replay tightens evidence. Pure black-box.
 """
 
+import asyncio
 import json
 
 from mcp.server.fastmcp import FastMCP
 
 from praetor import client
 from ._verdict import error_verdict, make_verdict
+
+_GRAPHQL_CONCURRENCY = 4
 
 
 def _path_variants(path: str) -> list[str]:
@@ -147,12 +150,19 @@ def register(mcp: FastMCP):
         if graphql_endpoints and graphql_resource_name:
             lines.append("[graphql]")
             gq = _graphql_query(graphql_resource_name, victim_id)
-            for ep in graphql_endpoints:
-                r = await client.post("/api/session/request", json={
-                    "session": session, "method": "POST", "path": ep,
-                    "headers": {"Content-Type": "application/json"},
-                    "body": gq,
-                })
+            sem = asyncio.Semaphore(_GRAPHQL_CONCURRENCY)
+
+            async def _query_gql(ep: str) -> tuple[str, dict]:
+                async with sem:
+                    return ep, await client.post("/api/session/request", json={
+                        "session": session, "method": "POST", "path": ep,
+                        "headers": {"Content-Type": "application/json"},
+                        "body": gq,
+                    })
+
+            results = await asyncio.gather(*(_query_gql(ep) for ep in graphql_endpoints))
+            # iterate in input order so `lines` stays deterministic
+            for ep, r in results:
                 if "error" in r:
                     continue
                 s = r.get("status", 0)

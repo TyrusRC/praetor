@@ -8,11 +8,14 @@ Distinct from `extract_js_secrets` (which is per-index, API-key-focused) and
 `extract_regex` (which is operator-specified one-off pattern).
 """
 
+import asyncio
 import re
 
 from mcp.server.fastmcp import FastMCP
 
 from praetor import client
+
+_EXTRA_URL_CONCURRENCY = 6
 
 
 _RE_EMAIL = re.compile(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+", re.U)
@@ -140,11 +143,16 @@ def register(mcp: FastMCP):
                         scanned += 1
 
         if extra_urls:
-            for u in extra_urls:
-                r = await client.post("/api/http/curl", json={"method": "GET", "url": u})
+            sem = asyncio.Semaphore(_EXTRA_URL_CONCURRENCY)
+
+            async def _fetch_body(u: str) -> str:
+                async with sem:
+                    r = await client.post("/api/http/curl", json={"method": "GET", "url": u})
                 if "error" in r:
-                    continue
-                body = r.get("response_body", "") or r.get("body", "")
+                    return ""
+                return r.get("response_body", "") or r.get("body", "") or ""
+
+            for body in await asyncio.gather(*(_fetch_body(u) for u in extra_urls)):
                 if body:
                     _emit_chunk(body, bins)
                     scanned += 1
