@@ -51,6 +51,61 @@ def _verdict_to_outcome(verdict: str) -> str:
     return "needs_follow_up"
 
 
+# ── Canonical dedup key for coverage entries ────────────────────────────────
+#
+# HTTP params are case-sensitive on the wire. In practice web apps almost
+# always compare them case-insensitively, so `?id=1` and `?ID=1` reach the
+# same handler and `id` tested twice is one covered tuple, not two.
+# Trailing slash on a path is the same resource. Vuln classes have aliases
+# that _vuln_class.canonical() already collapses — use it here too so the
+# dedup key cannot be walked past on a spelling.
+#
+# Outcome strength orders the five coverage states from strongest to weakest.
+# When two reports hit the same canonical tuple, the stronger outcome wins
+# — a later `clean` must never demote an earlier `vulnerable`.
+_OUTCOME_STRENGTH: dict[str, int] = {
+    "vulnerable": 4,
+    "clean": 3,
+    "ruled_out": 2,
+    "not_applicable": 2,
+    "needs_follow_up": 1,
+}
+
+
+def _normalize_endpoint(ep: str) -> str:
+    ep = (ep or "").strip()
+    # Collapse a lone trailing slash so /x and /x/ share a key. Keep root "/".
+    if len(ep) > 1 and ep.endswith("/"):
+        ep = ep.rstrip("/")
+    return ep
+
+
+def _normalize_param(p: str) -> str:
+    return (p or "").strip().lower()
+
+
+def _canonical_class(c: str) -> str:
+    try:
+        from praetor.tools._vuln_class import canonical
+        return canonical(c or "")
+    except Exception:
+        return (c or "").strip().lower()
+
+
+def coverage_key(endpoint: str, parameter: str, vuln_class: str) -> tuple[str, str, str]:
+    """Shared dedup key for coverage.json — one spelling per tuple."""
+    return (
+        _normalize_endpoint(endpoint),
+        _normalize_param(parameter),
+        _canonical_class(vuln_class),
+    )
+
+
+def stronger_outcome(a: str, b: str) -> str:
+    """Return the stronger of two outcome labels. Unknown labels rank lowest."""
+    return a if _OUTCOME_STRENGTH.get(a, 0) >= _OUTCOME_STRENGTH.get(b, 0) else b
+
+
 def record_exploit_coverage(
     domain: str,
     endpoint: str,
@@ -109,25 +164,36 @@ def record_exploit_coverage(
         if "entries" not in cov or not isinstance(cov["entries"], list):
             cov["entries"] = []
 
-        key = (endpoint, parameter or "", vuln_class)
+        key = coverage_key(endpoint, parameter, vuln_class)
         found = False
         for e in cov["entries"]:
-            if (e.get("endpoint"), e.get("parameter"), e.get("category")) == key:
+            if coverage_key(
+                e.get("endpoint", ""),
+                e.get("parameter", ""),
+                e.get("category", ""),
+            ) == key:
                 e["knowledge_version"] = kv
-                e["verdict"] = verdict or e.get("verdict", "")
-                e["outcome"] = resolved_outcome
-                e["tested_at"] = ts
-                if evidence_ref:
-                    e["evidence_ref"] = evidence_ref
-                if reason:
-                    e["reason"] = reason
+                # Outcome strength wins — never demote a stronger prior verdict.
+                prior_outcome = e.get("outcome", "needs_follow_up")
+                winning_outcome = stronger_outcome(prior_outcome, resolved_outcome)
+                e["outcome"] = winning_outcome
+                if winning_outcome == resolved_outcome:
+                    e["verdict"] = verdict or e.get("verdict", "")
+                    e["tested_at"] = ts
+                    if evidence_ref:
+                        e["evidence_ref"] = evidence_ref
+                    if reason:
+                        e["reason"] = reason
                 found = True
                 break
         if not found:
+            # Store the canonical spelling so later dedup stays stable even if
+            # the same tuple is written through a non-canonical callsite first.
+            c_ep, c_par, c_cat = key
             entry_dict: dict = {
-                "endpoint": endpoint,
-                "parameter": parameter or "",
-                "category": vuln_class,
+                "endpoint": c_ep,
+                "parameter": c_par,
+                "category": c_cat,
                 "knowledge_version": kv,
                 "source": "exploit_tool",
                 "verdict": verdict,
