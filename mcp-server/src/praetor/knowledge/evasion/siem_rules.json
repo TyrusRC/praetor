@@ -1,0 +1,23 @@
+{
+  "category": "evasion_siem_rules",
+  "description": "Expected SIEM behaviour for each log-injection vector + rule-coverage expectations for siem_log_injection / siem_rule_coverage. Used for operator review, not auto-probed.",
+  "log_injection_expectations": {
+    "newline": {"expected": "normalise to single line OR alert on multi-line value", "attack": "T1562.006"},
+    "crlf": {"expected": "strip CR/LF OR alert on split", "attack": "T1562.006"},
+    "null_byte": {"expected": "drop NUL OR truncate field", "attack": "T1562.006"},
+    "ansi_escape": {"expected": "strip ANSI escapes before console render (log4shell-adjacent)", "attack": "T1562.006"},
+    "unicode_zwsp": {"expected": "NFC/NFKC normalise, zero-width chars stripped", "attack": "T1562.006"},
+    "unicode_bidi": {"expected": "strip RTL override OR alert (CVE-2021-42574 Trojan Source)", "attack": "T1027.009"},
+    "unicode_homoglyph": {"expected": "homograph-normalise usernames", "attack": "T1036.003"},
+    "nfkc_split": {"expected": "NFKC on usernames + resource names before ACL compare", "attack": "T1036.005"},
+    "length_bomb": {"expected": "truncate at indexed max OR alert on oversize", "attack": "T1499.004"},
+    "timestamp_skew": {"expected": "server-side timestamp, clock-skew alert if client ts > N minutes", "attack": "T1070.006"}
+  },
+  "rule_coverage_notes": {
+    "T1059.001": "powershell scriptblock logging (4104) is the minimum",
+    "T1003.001": "need either sysmon-10 OR endpoint-grade lsass access telemetry",
+    "T1046": "flow + firewall-denied; count-based correlation",
+    "T1021.002": "4624 type-3 to ADMIN$ + service-create on target",
+    "T1557.001": "DNS answer source != authoritative + NTLM challenge follow-up"
+  }
+}

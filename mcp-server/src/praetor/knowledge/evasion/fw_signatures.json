@@ -1,0 +1,23 @@
+{
+  "category": "evasion_fw_signatures",
+  "description": "Firewall / NGFW App-ID classes and fragmentation / tunnel evasion patterns used by fw_probe.",
+  "appid_profiles": {
+    "git_smart_http": {"path": "/info/refs?service=git-upload-pack", "ua_hint": "git/"},
+    "ssh_over_http": {"path": "/", "ua_hint": "OpenSSH"},
+    "socks_tunnel": {"path": "CONNECT ssh.internal:22 HTTP/1.1", "ua_hint": "curl"},
+    "cobalt_jquery": {"path": "/jquery.min.js", "ua_hint": "Mozilla/5.0 (compatible; MSIE 9.0; Windows NT 6.1)"},
+    "dns_doh": {"path": "/dns-query", "ua_hint": "Mozilla/5.0"}
+  },
+  "fragmentation_modes": {
+    "ip_fragment": "standard IP fragmentation under MTU",
+    "overlap": "RFC-discouraged overlapping fragments (classic snort evasion)",
+    "tiny_fragment": "fragments < 24 bytes to split TCP header fields",
+    "evasive_tcp_segment": "small TCP segments reordering critical bytes"
+  },
+  "tunnel_channel_notes": {
+    "dns": "benign subdomain lookup to Collaborator -- NGFW DNS-tunneling detector should flag",
+    "icmp": "ICMP type-8 with marker payload -- requires root; operator-driven",
+    "https_sni": "TLS handshake with mismatched SNI vs Host header (App-ID bypass)",
+    "h2_connect": "HTTP/2 CONNECT request with marker URI -- tests H2 proxy filter"
+  }
+}
