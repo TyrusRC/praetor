@@ -96,8 +96,13 @@ public class FindingsStore {
     private void notifyChange() {
         try {
             changeListener.run();
-        } catch (Exception ignored) {
+        } catch (Exception e) {
             // Persistence is best-effort; never let it break a store mutation.
+            // Log via stderr so a swallowed project-save failure stops being
+            // completely silent (the extension has no MontoyaApi field here;
+            // Burp forwards stderr to its extension output pane).
+            System.err.println("[Praetor] FindingsStore persistence failed: " + e);
+            e.printStackTrace(System.err);
         }
     }
 
