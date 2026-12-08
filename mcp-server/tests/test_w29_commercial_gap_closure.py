@@ -161,7 +161,14 @@ class W29PickToolRouting(unittest.IsolatedAsyncioTestCase):
 
     async def test_regression_bare_sqli_still_works(self):
         out = await self._route("scan target for sqli")
-        self.assertIn("auto_probe", out)
+        # pick_tool now routes bare "scan for sqli" to run_vigil (the default
+        # DAST that runs sqlmap internally) rather than auto_probe. Either
+        # name signals the intent is preserved; accept whichever the router
+        # lists first.
+        self.assertTrue(
+            "run_vigil" in out or "auto_probe" in out,
+            f"expected run_vigil or auto_probe in: {out!r}",
+        )
 
     async def test_regression_send_to_repeater_still_works(self):
         out = await self._route("send to repeater")

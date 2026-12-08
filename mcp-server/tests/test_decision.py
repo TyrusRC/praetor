@@ -82,8 +82,11 @@ class ResolveTest(DecisionBase):
         self.assertEqual(D.resolve_decision().tier, "off")
 
     def test_local_engine_selects_jev_keyless(self):
-        # self-hosted Haruspex on loopback — no key, picked automatically
+        # self-hosted Haruspex on loopback — no key; requires explicit
+        # PRAETOR_DECISION_PROVIDER=jev opt-in now (GPU/CPU overhead on
+        # some machines means auto-select was removed).
         os.environ["PRAETOR_DECISION_BASE_URL"] = "http://127.0.0.1:3000"
+        os.environ["PRAETOR_DECISION_PROVIDER"] = "jev"
         cfg = D.resolve_decision()
         self.assertEqual(cfg.tier, "jev")
         self.assertEqual(cfg.api_key, "")
@@ -117,6 +120,7 @@ class JevShapeTest(DecisionBase):
 
     def test_local_jev_omits_auth_header(self):
         os.environ["PRAETOR_DECISION_BASE_URL"] = "http://127.0.0.1:3000"  # keyless local
+        os.environ["PRAETOR_DECISION_PROVIDER"] = "jev"  # explicit opt-in (local no longer auto)
         cap = self._mock_jev({"q0": {"type": "boolean", "probability": 0.5}})
         asyncio.run(D.rank_relevant("t", [{"key": "a", "state": "x"}]))
         self.assertNotIn("Authorization", cap["headers"])

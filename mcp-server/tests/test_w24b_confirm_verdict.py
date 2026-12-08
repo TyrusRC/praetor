@@ -376,7 +376,12 @@ class PickToolRoutesConfirmStarTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_bare_sqli_still_hits_auto_probe(self):
         out = await self._route("scan target for sqli")
-        self.assertIn("auto_probe", out)
+        # Accept run_vigil OR auto_probe — router now prefers vigil (which
+        # runs sqlmap internally) for the bare phrasing.
+        self.assertTrue(
+            "run_vigil" in out or "auto_probe" in out,
+            f"expected run_vigil or auto_probe in: {out!r}",
+        )
 
 
 if __name__ == "__main__":

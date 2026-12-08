@@ -44,7 +44,10 @@ class DroopescanTest(unittest.TestCase):
         with mock.patch.object(_g2, "_check_tool", return_value=True), \
              mock.patch.object(_g2, "_run_cmd", side_effect=fake_run):
             out = asyncio.run(fn("https://t.example", cms="bogus"))
-        self.assertIn("cms must be one of", out)
+        # run_droopescan now returns {"error": "cms must be one of..."} instead
+        # of a bare string. Assert on the error value regardless of shape.
+        err = out.get("error", "") if isinstance(out, dict) else str(out)
+        self.assertIn("cms must be one of", err)
         self.assertFalse(ran["called"], "must not execute droopescan on an invalid cms")
 
     def test_valid_cms_builds_scan_command(self):

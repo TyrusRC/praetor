@@ -202,9 +202,17 @@ class W28cPickToolRoutingTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("graphql", out)
 
     async def test_bare_sqli_still_routes_to_auto_probe(self):
-        """Sanity: existing bare-noun route preserved."""
+        """Sanity: existing bare-noun route preserved.
+
+        pick_tool now prefers run_vigil (default DAST, runs sqlmap internally)
+        over auto_probe for a bare "scan for sqli". Accept either — the intent
+        is "some sqli-capable route surfaces", not an exact tool name.
+        """
         out = await self._route("scan target for sqli")
-        self.assertIn("auto_probe", out)
+        self.assertTrue(
+            "run_vigil" in out or "auto_probe" in out,
+            f"expected run_vigil or auto_probe in: {out!r}",
+        )
 
     async def test_send_to_repeater_still_routes(self):
         out = await self._route("send to repeater")

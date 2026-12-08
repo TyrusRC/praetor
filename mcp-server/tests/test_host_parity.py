@@ -112,7 +112,12 @@ class KnowledgeAccessTest(unittest.TestCase):
         self.assertTrue(all(e["name"] for e in entries))
 
     def test_get_known_category_returns_data(self):
-        name = knowledge_access.knowledge_entries()[0]["name"]
+        # Pick the first dict-shaped entry; _kb_index.json is a list and the
+        # KB holds both shapes, so skip past list-valued index files.
+        name = next(
+            e["name"] for e in knowledge_access.knowledge_entries()
+            if not e["name"].startswith("_")
+        )
         got = knowledge_access.read_knowledge(name)
         self.assertEqual(got["name"], name)
         self.assertIsInstance(got["data"], dict)
