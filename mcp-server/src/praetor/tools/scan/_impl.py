@@ -156,11 +156,16 @@ def record_coverage(domain: str, data: dict) -> None:
         if "entries" not in cov or not isinstance(cov["entries"], list):
             cov["entries"] = []
         kv = _knowledge_version()
-        # Index existing entries so we update kv in place rather than
-        # appending duplicates each run.
+        # Index existing entries by canonical key so parameter case,
+        # vuln-class aliases and trailing-slash variants collapse.
+        from praetor.tools._coverage import coverage_key
         seen: set[tuple] = set()
         for e in cov["entries"]:
-            seen.add((e.get("endpoint", ""), e.get("parameter", ""), e.get("category", "")))
+            seen.add(coverage_key(
+                e.get("endpoint", ""),
+                e.get("parameter", ""),
+                e.get("category", ""),
+            ))
         # Record ONLY the categories the server reports having actually
         # probed. The previous version recorded every category in the
         # loaded knowledge base, so a run that sent 20 probes marked
@@ -176,19 +181,24 @@ def record_coverage(domain: str, data: dict) -> None:
             ep = rec.get("path", "")
             par = rec.get("parameter", "")
             for cat in rec.get("categories") or []:
-                key = (ep, par, cat)
+                key = coverage_key(ep, par, cat)
                 if key in seen:
                     for e in cov["entries"]:
-                        if (e.get("endpoint"), e.get("parameter"), e.get("category")) == key:
+                        if coverage_key(
+                            e.get("endpoint", ""),
+                            e.get("parameter", ""),
+                            e.get("category", ""),
+                        ) == key:
                             e["knowledge_version"] = kv
                             if not e.get("outcome"):
                                 e["outcome"] = "needs_follow_up"
                             break
                 else:
+                    c_ep, c_par, c_cat = key
                     cov["entries"].append({
-                        "endpoint": ep,
-                        "parameter": par,
-                        "category": cat,
+                        "endpoint": c_ep,
+                        "parameter": c_par,
+                        "category": c_cat,
                         "knowledge_version": kv,
                         "outcome": "needs_follow_up",
                     })
