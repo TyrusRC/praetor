@@ -82,8 +82,10 @@ def register(mcp: FastMCP) -> None:
         })
         if "error" in conn:
             return make_verdict(
-                "websocket_injection", ws_url, "",
-                "error", f"Connect failed: {conn['error']}", [],
+                "ERROR", 0.0,
+                f"Connect failed: {conn['error']}",
+                vuln_type="websocket_injection",
+                details={"url": ws_url},
             )
 
         # Capture baseline
@@ -151,10 +153,14 @@ def register(mcp: FastMCP) -> None:
         # Close
         await client.post("/api/websocket/close", json={"name": conn_name})
 
-        return verdict_from_tally(
-            hits,
+        verdict, confidence = verdict_from_tally(len(hits))
+        return make_verdict(
+            verdict, confidence,
+            "\n".join(details) if details else "No injection markers or reflection detected.",
             vuln_type="websocket_injection",
-            endpoint=ws_url,
-            parameter=inject_field or "(raw message)",
-            detail="\n".join(details) if details else "No injection markers or reflection detected.",
+            details={
+                "endpoint": ws_url,
+                "parameter": inject_field or "(raw message)",
+                "hit_count": len(hits),
+            },
         )

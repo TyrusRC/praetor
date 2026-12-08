@@ -130,26 +130,29 @@ def register(mcp: FastMCP) -> None:
 
         if smuggle_marker:
             return make_verdict(
-                "h2_smuggling", url, "",
-                "confirmed",
+                "CONFIRMED", 0.95,
                 f"HTTP/2 CL desync smuggling confirmed — smuggled prefix appeared "
                 f"in follow-up response.\n{evidence}",
-                [desync_idx, followup_idx],
+                vuln_type="h2_smuggling",
+                logger_indices=[desync_idx, followup_idx],
+                details={"url": url},
             )
         elif status_anomaly or body_anomaly:
             return make_verdict(
-                "h2_smuggling", url, "",
-                "suspected",
+                "SUSPECTED", 0.6,
                 f"Follow-up response differs from baseline after CL desync — "
                 f"possible h2 smuggling.\n{evidence}",
-                [desync_idx, followup_idx],
+                vuln_type="h2_smuggling",
+                logger_indices=[desync_idx, followup_idx],
+                details={"url": url},
             )
         else:
             return make_verdict(
-                "h2_smuggling", url, "",
-                "failed",
+                "FAILED", 0.1,
                 f"No smuggling signal — CL desync did not split the request.\n{evidence}",
-                [baseline_idx],
+                vuln_type="h2_smuggling",
+                logger_indices=[baseline_idx],
+                details={"url": url},
             )
 
     @mcp.tool()
@@ -211,26 +214,26 @@ def register(mcp: FastMCP) -> None:
         # accepts all streams without pushback
         if success_count >= stream_count * 0.9:
             return make_verdict(
-                "h2_rapid_reset", url, "",
-                "suspected",
+                "SUSPECTED", 0.6,
                 f"Server accepted {success_count}/{stream_count} streams without "
                 f"rate-limiting — may be vulnerable to CVE-2023-44487.\n{evidence}",
-                [],
+                vuln_type="h2_rapid_reset",
+                details={"url": url},
             )
         elif error_count > stream_count * 0.3:
             return make_verdict(
-                "h2_rapid_reset", url, "",
-                "failed",
+                "FAILED", 0.1,
                 f"Server rejected {error_count}/{stream_count} streams — "
                 f"rate-limiting or connection-level protection active.\n{evidence}",
-                [],
+                vuln_type="h2_rapid_reset",
+                details={"url": url},
             )
         else:
             return make_verdict(
-                "h2_rapid_reset", url, "",
-                "inconclusive",
+                "INCONCLUSIVE", 0.0,
                 f"Mixed results — some streams accepted, some rejected.\n{evidence}",
-                [],
+                vuln_type="h2_rapid_reset",
+                details={"url": url},
             )
 
     @mcp.tool()
@@ -295,25 +298,25 @@ def register(mcp: FastMCP) -> None:
 
         if rejected > 0:
             return make_verdict(
-                "h2_continuation_flood", url, "",
-                "failed",
+                "FAILED", 0.1,
                 f"Server enforces header size limits (HTTP 431) — "
                 f"CONTINUATION flood mitigated.\n{evidence}",
-                [],
+                vuln_type="h2_continuation_flood",
+                details={"url": url},
             )
         elif success == frame_count:
             return make_verdict(
-                "h2_continuation_flood", url, "",
-                "suspected",
+                "SUSPECTED", 0.6,
                 f"Server accepted all {frame_count} large-header requests "
                 f"without rejecting or rate-limiting — may buffer "
                 f"CONTINUATION frames unbounded (CVE-2024-27983).\n{evidence}",
-                [],
+                vuln_type="h2_continuation_flood",
+                details={"url": url},
             )
         else:
             return make_verdict(
-                "h2_continuation_flood", url, "",
-                "inconclusive",
+                "INCONCLUSIVE", 0.0,
                 f"Mixed results.\n{evidence}",
-                [],
+                vuln_type="h2_continuation_flood",
+                details={"url": url},
             )
