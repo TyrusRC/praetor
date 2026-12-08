@@ -71,23 +71,24 @@ class ConfigureScopeModeParamTest(unittest.TestCase):
 
 
 from praetor.tools.advisor.assess import assess_finding_impl
+from praetor.tools import _scope_ack
 
 
 class AssessFindingQ1OperatorModeTest(unittest.TestCase):
-    """Q1 (scope) defers to scope mode: operator trusts operator (A5)."""
+    """Q1 (scope) in operator mode: WARN not FAIL, finding still saveable."""
 
-    def test_q1_passes_in_operator_mode_for_unconfigured_host(self):
+    def test_q1_warns_in_operator_mode_for_oos_host(self):
         import asyncio
         with TemporaryDirectory() as tmp:
-            with mock.patch.object(_scope_mode, "_intel_dir", lambda: Path(tmp)):
+            with mock.patch.object(_scope_mode, "_intel_dir", lambda: Path(tmp)), \
+                 mock.patch.object(_scope_ack, "_domain_dir", lambda d: Path(tmp)):
                 _scope_mode.set_mode("operator")
-                # Mock the extension scope check to FAIL (out-of-scope) — would
-                # normally cause Q1 to verdict DO NOT REPORT. Operator mode
-                # should defer before the call ever happens.
+                # Scope check reports OOS. Operator mode downgrades to WARN
+                # (passed=True) and records the warn flag on evidence.
                 with patch(
                     "praetor.tools.advisor.assess.client.post",
                     new=AsyncMock(return_value={"in_scope": False}),
-                ) as post_mock, patch(
+                ), patch(
                     "praetor.tools.advisor.assess.client.get",
                     new=AsyncMock(return_value={"error": "unused"}),
                 ):
@@ -99,15 +100,15 @@ class AssessFindingQ1OperatorModeTest(unittest.TestCase):
                         domain="unconfigured-host.example.com",
                     ))
                     self.assertIsInstance(result, str)
-                    self.assertIn("operator-mode", result)
+                    self.assertIn("Q1 WARN", result)
                     self.assertNotIn("Q1 FAIL", result)
-                    # Scope endpoint was deferred — never called.
-                    post_mock.assert_not_awaited()
+                    self.assertNotIn("DO NOT REPORT", result)
 
     def test_q1_strict_mode_still_blocks_out_of_scope(self):
         import asyncio
         with TemporaryDirectory() as tmp:
-            with mock.patch.object(_scope_mode, "_intel_dir", lambda: Path(tmp)):
+            with mock.patch.object(_scope_mode, "_intel_dir", lambda: Path(tmp)), \
+                 mock.patch.object(_scope_ack, "_domain_dir", lambda d: Path(tmp)):
                 _scope_mode.set_mode("strict")
                 with patch(
                     "praetor.tools.advisor.assess.client.post",
