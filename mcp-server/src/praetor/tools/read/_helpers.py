@@ -152,13 +152,16 @@ def _slice_request_detail(
         elif f == "has_redirect":  out[f] = status in _REDIRECT_STATUSES
         elif f == "error_markers": out[f] = _detect_error_markers(resp_body)
 
+    # User-requested fields stay — caller asked for them, even an explicit
+    # None reads as "not present on this entry" (existing test contract).
+    # We only add internal markers when they carry signal.
     if truncated_any:
         out["truncated"] = True
         if body_sha_resp:
             out["response_body_sha256"] = body_sha_resp
         if body_sha_req:
             out["request_body_sha256"] = body_sha_req
-    return compact(out)
+    return out
 
 
 def _format_raw_findings(data: dict) -> str:

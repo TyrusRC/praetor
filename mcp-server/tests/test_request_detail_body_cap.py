@@ -47,8 +47,9 @@ class MaxBodyBytesTest(unittest.TestCase):
         self.assertGreater(len(out["response_body"]), 100)  # head + TRUNCATED tag
         self.assertNotIn("truncated", out)
 
-    def test_compact_drops_none_scalars(self):
-        # mime_type is None here and must not appear in the envelope.
+    def test_requested_fields_kept_even_when_none(self):
+        # Caller asked for mime_type explicitly — a None value still answers
+        # "not set on this entry" (test_w31b_token_economy contract).
         sample = _sample("hi")
         sample["mime_type"] = None
         out = _slice_request_detail(
@@ -56,7 +57,15 @@ class MaxBodyBytesTest(unittest.TestCase):
             body_first=0, body_last=0, max_body_bytes=4096,
         )
         self.assertIn("status_code", out)
-        self.assertNotIn("mime_type", out)
+        self.assertIn("mime_type", out)
+        self.assertIsNone(out["mime_type"])
+
+    def test_truncated_marker_only_when_body_exceeds_cap(self):
+        out = _slice_request_detail(
+            _sample("hi"), ["status_code", "response_body"],
+            body_first=0, body_last=0, max_body_bytes=4096,
+        )
+        self.assertNotIn("truncated", out)
 
 
 if __name__ == "__main__":
