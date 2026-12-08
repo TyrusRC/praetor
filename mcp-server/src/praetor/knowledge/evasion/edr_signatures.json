@@ -1,0 +1,64 @@
+{
+  "category": "evasion_edr_signatures",
+  "description": "EDR agent process / service / module markers used by edr_process_marker_scan and edr_etw_patch_detect. Extend per engagement.",
+  "process_markers": {
+    "crowdstrike": {
+      "processes": ["CSFalconService.exe", "CSFalconContainer.exe", "falcond"],
+      "services": ["CSFalconService", "CSAgent"],
+      "modules": ["CSFalcon.dll"]
+    },
+    "sentinelone": {
+      "processes": ["SentinelAgent.exe", "SentinelServiceHost.exe", "sentineld"],
+      "services": ["SentinelAgent", "SentinelHelperService"],
+      "modules": ["InProcessClient64.dll"]
+    },
+    "mde": {
+      "processes": ["MsSense.exe", "SenseIR.exe", "SenseNdr.exe", "MsMpEng.exe"],
+      "services": ["Sense", "WinDefend"],
+      "modules": ["MsSense.dll"]
+    },
+    "carbonblack": {
+      "processes": ["cb.exe", "cbdefense.exe", "RepMgr.exe"],
+      "services": ["CbDefense", "CarbonBlack"],
+      "modules": ["cbstream.sys"]
+    },
+    "cortex_xdr": {
+      "processes": ["cytray.exe", "cyserver.exe", "CyveraService.exe"],
+      "services": ["CyveraService", "TrapsAgent"],
+      "modules": ["cyveraapi.dll"]
+    },
+    "elastic_defend": {
+      "processes": ["elastic-agent.exe", "elastic-endpoint.exe"],
+      "services": ["ElasticEndpoint", "Elastic Agent"],
+      "modules": ["elastic-endpoint.dll"]
+    }
+  },
+  "etw_patch_markers": {
+    "ntdll!EtwEventWrite": {
+      "patched_opcodes_prefix": ["C3", "C21400", "4833C0C3"],
+      "clean_opcodes_prefix": ["4C8BD1", "4C894424"]
+    },
+    "ntdll!NtTraceEvent": {
+      "patched_opcodes_prefix": ["C3", "4833C0C3"],
+      "clean_opcodes_prefix": ["4C8BD1B82E"]
+    }
+  },
+  "hook_markers": {
+    "ntdll!NtOpenProcess": {
+      "watch_bytes": 5,
+      "benign_prologue": "4C 8B D1 B8 26"
+    },
+    "ntdll!NtCreateThreadEx": {
+      "watch_bytes": 5,
+      "benign_prologue": "4C 8B D1 B8 C1"
+    },
+    "ntdll!NtAllocateVirtualMemory": {
+      "watch_bytes": 5,
+      "benign_prologue": "4C 8B D1 B8 18"
+    },
+    "ntdll!NtProtectVirtualMemory": {
+      "watch_bytes": 5,
+      "benign_prologue": "4C 8B D1 B8 50"
+    }
+  }
+}

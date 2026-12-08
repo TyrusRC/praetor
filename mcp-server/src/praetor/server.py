@@ -59,6 +59,7 @@ from praetor.tools import (
     ocr_read,
     prune_tool_output,
     redteam,
+    evasion,
     network,
     offline,
     router,
@@ -202,6 +203,7 @@ report.completion_judge.register(mcp)  # W37-B — independent judge_completion 
 recon.register(mcp)    # external recon tool orchestration (subfinder, nuclei, katana)
 recon_extended.register(mcp)  # Python-only recon: crt.sh, wayback, DNS, takeover, rate limit
 redteam.register(mcp)  # red-team knowledge: lookup_gtfobins / lookup_lolbas / redteam_tool_guide
+evasion.register(mcp)  # evasion / detection-coverage: SIEM injection+flood+coverage, EDR telemetry, AV lab mutate, FW frag+tunnel+SNI+appid, XDR chain run
 network.register(mcp)  # network recon lane: run_nmap / get_network_inventory (non-Burp evidence + web-lane bridge)
 offline.register(mcp)  # analyze_artifact — offline artifact analysis (raw request / JS / project) — no Burp
 router.register(mcp)   # signal->tool auto-routing (Balanced policy; ask-gates red-team/cloud/exploit)

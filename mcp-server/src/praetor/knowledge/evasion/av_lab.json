@@ -1,0 +1,19 @@
+{
+  "category": "evasion_av_lab",
+  "description": "Hash-mutation and entropy-profile reference for av_hash_mutate / av_entropy_profile. Lab-only.",
+  "mutations": {
+    "nop_sled": "append 32 x 0x90 -- changes hash, keeps non-exec sample inert",
+    "section_pad": "append 64 random bytes",
+    "timestamp": "shift bytes 8..12 (matches PE TimeDateStamp slot)",
+    "resource_swap": "XOR-rotate last 128 bytes with 0xA5"
+  },
+  "entropy_reference": {
+    "plain_text": {"min": 3.5, "max": 5.5},
+    "compiled_binary": {"min": 5.5, "max": 7.0},
+    "packed_or_encrypted": {"min": 7.2, "max": 8.0}
+  },
+  "scanners": {
+    "clamav": {"binary": "clamscan", "verdict_signal": "returncode==1"},
+    "defender": {"binary": "MpCmdRun.exe", "verdict_signal": "returncode != 0"}
+  }
+}

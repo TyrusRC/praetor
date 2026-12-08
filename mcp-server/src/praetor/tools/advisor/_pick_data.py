@@ -53,4 +53,10 @@ TIER1_HUNT_LOOP = [
     # Mobile lane entry
     ("mobile_devices", "list connected Android/iOS devices — mobile lane entry"),
     ("mobile_frida_run", "run a Frida hook (e.g. SSL-pinning bypass) to unlock app traffic"),
+    # Evasion / detection-coverage lane entry (ws3)
+    ("siem_log_injection", "test SIEM parser / normaliser with controlled log-injection vectors"),
+    ("siem_rule_coverage", "map ATT&CK technique to expected detection and surface the gap"),
+    ("edr_process_marker_scan", "fingerprint EDR vendor presence on a host (read-only)"),
+    ("fw_tunnel_probe", "benign-marker exfil over DNS / ICMP / HTTPS-SNI / H2-CONNECT"),
+    ("xdr_chain_run", "run a benign multi-stage kill chain to test XDR correlation"),
 ]

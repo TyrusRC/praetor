@@ -1,0 +1,17 @@
+{
+  "category": "evasion_xdr_chains",
+  "description": "Reference benign kill-chain templates for xdr_chain_run. Each stage carries an ATT&CK technique and a marker that the operator greps the XDR console for.",
+  "templates": {
+    "recon_to_exfil": [
+      {"kind": "recon", "attack": "T1046", "description": "benign internal portscan (one TCP SYN per host)"},
+      {"kind": "cred_prompt", "attack": "T1557.001", "description": "benign LLMNR mDNS query to a nonsense name"},
+      {"kind": "lateral_marker", "attack": "T1021", "description": "SMB NULL session to an own host"},
+      {"kind": "exfil_marker", "attack": "T1041", "description": "HTTPS GET to operator-owned listener"}
+    ],
+    "edr_bypass_dry": [
+      {"kind": "discovery_marker", "attack": "T1082", "description": "systeminfo / hostname only"},
+      {"kind": "exec_marker", "attack": "T1059.001", "description": "benign powershell 'Write-Host hello'"},
+      {"kind": "persistence_marker", "attack": "T1547.001", "description": "benign scheduled task that writes a file then exits"}
+    ]
+  }
+}
