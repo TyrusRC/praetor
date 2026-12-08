@@ -33,15 +33,22 @@ def _tesseract_available() -> bool:
     return shutil.which("tesseract") is not None
 
 
-def _run_tesseract_text(path: str) -> str:
-    """Plain-text OCR via the tesseract CLI. Empty string on failure (never raises)."""
+def _run_tesseract_text(path: str) -> str | None:
+    """Plain-text OCR via the tesseract CLI.
+
+    Returns:
+        None when the tesseract binary cannot be spawned or crashed (so the
+        caller can degrade with the install hint even if `_tesseract_available`
+        raced); an empty string when tesseract ran cleanly but the image has
+        no text; the extracted text otherwise. Never raises.
+    """
     try:
         proc = subprocess.run(
             ["tesseract", str(path), "stdout", "--psm", "11"],
             capture_output=True, text=True, timeout=90,
         )
     except (OSError, subprocess.SubprocessError):
-        return ""
+        return None
     return proc.stdout.strip()
 
 
@@ -98,4 +105,11 @@ def register(mcp: FastMCP) -> None:
                         "screenshot-triage agent",
             }
         text = await asyncio.to_thread(_run_tesseract_text, str(resolved))
+        if text is None:
+            return {
+                "error": "tesseract failed to run on this image",
+                "hint": "verify the tesseract binary is on PATH and the PNG is readable; "
+                        "fall back to a visual read of the PNG or the screenshot-triage agent",
+                "path": str(resolved),
+            }
         return {"path": str(resolved), "text": text, "chars": len(text)}
