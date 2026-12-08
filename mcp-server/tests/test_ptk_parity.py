@@ -102,14 +102,14 @@ class RetireJsTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("no vulnerable", SCA._fmt_retire({"data": []}))
 
     async def test_tool_missing_binary_hints(self):
-        with patch.object(SCA, "_check_tool", return_value=False):
+        with patch.object(SCA._scanners, "_check_tool", return_value=False):
             out = await _fn("run_retirejs")(path="/tmp/js")
         self.assertIn("not installed", out)
 
     async def test_tool_parses_run_output(self):
         data = '{"data":[{"file":"a.js","results":[{"component":"lodash","version":"4.17.4","vulnerabilities":[{"severity":"high","identifiers":{"CVE":["CVE-2018-3721"]}}]}]}]}'
-        with patch.object(SCA, "_check_tool", return_value=True), \
-             patch.object(SCA, "_run_cmd", new=AsyncMock(return_value=(data, "", 13))):
+        with patch.object(SCA._scanners, "_check_tool", return_value=True), \
+             patch.object(SCA._scanners, "_run_cmd", new=AsyncMock(return_value=(data, "", 13))):
             out = await _fn("run_retirejs")(path="/tmp/js")
         self.assertIn("lodash@4.17.4", out)
         self.assertIn("CVE-2018-3721", out)

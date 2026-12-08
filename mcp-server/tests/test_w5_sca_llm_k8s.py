@@ -65,12 +65,12 @@ class W5MissingBinaryFallbackTest(unittest.TestCase):
         return asyncio.run(_async())
 
     def test_osv_scanner_install_hint(self):
-        with mock.patch.object(sca, "_check_tool", return_value=False):
+        with mock.patch.object(sca._scanners, "_check_tool", return_value=False):
             out = self._call(sca, "run_osv_scanner", "./go.mod")
         self.assertIn("osv-scanner not installed", out)
 
     def test_trivy_install_hint(self):
-        with mock.patch.object(sca, "_check_tool", return_value=False):
+        with mock.patch.object(sca._scanners, "_check_tool", return_value=False):
             out = self._call(sca, "run_trivy", "./repo")
         self.assertIn("trivy not installed", out)
 

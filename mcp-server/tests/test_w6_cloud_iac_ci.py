@@ -145,12 +145,12 @@ class W6InstallHintTest(unittest.TestCase):
         self.assertIn("octoscan not installed", out)
 
     def test_syft_hint(self):
-        with mock.patch.object(sca, "_check_tool", return_value=False):
+        with mock.patch.object(sca._scanners, "_check_tool", return_value=False):
             out = _call(sca, "run_syft", "./image:latest")
         self.assertIn("syft not installed", out)
 
     def test_cosign_hint(self):
-        with mock.patch.object(sca, "_check_tool", return_value=False):
+        with mock.patch.object(sca._scanners, "_check_tool", return_value=False):
             out = _call(sca, "run_cosign_verify", "alpine:latest",
                         public_key="./key.pub")
         self.assertIn("cosign not installed", out)
@@ -202,7 +202,7 @@ class W6InstallHintTest(unittest.TestCase):
 class W6CosignKeylessGateTest(unittest.TestCase):
 
     def test_cosign_keyless_needs_identity_and_issuer(self):
-        with mock.patch.object(sca, "_check_tool", return_value=True):
+        with mock.patch.object(sca._scanners, "_check_tool", return_value=True):
             out = _call(sca, "run_cosign_verify", "alpine:latest",
                         public_key="", certificate_identity="",
                         certificate_issuer="")

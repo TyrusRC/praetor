@@ -156,8 +156,8 @@ class BinaryHardeningTest(unittest.IsolatedAsyncioTestCase):
         fn = _tool("check_binary_hardening")
         fake_json = json.dumps({"/bin/ls": {"relro": "full", "nx": "yes"}})
         with tempfile.NamedTemporaryFile() as f, \
-             patch.object(sca, "_check_tool", return_value=True), \
-             patch.object(sca, "_run_cmd", new=AsyncMock(return_value=(fake_json, "", 0))):
+             patch.object(sca._binary, "_check_tool", return_value=True), \
+             patch.object(sca._binary, "_run_cmd", new=AsyncMock(return_value=(fake_json, "", 0))):
             out = await fn(f.name)
             self.assertIn("relro: full", out)
             self.assertIn("nx: yes", out)
@@ -173,8 +173,8 @@ class BinaryHardeningTest(unittest.IsolatedAsyncioTestCase):
             "    PIE:        PIE enabled\n"
         )
         with tempfile.NamedTemporaryFile() as f, \
-             patch.object(sca, "_check_tool", return_value=True), \
-             patch.object(sca, "_run_cmd", new=AsyncMock(return_value=(plain, "", 0))):
+             patch.object(sca._binary, "_check_tool", return_value=True), \
+             patch.object(sca._binary, "_run_cmd", new=AsyncMock(return_value=(plain, "", 0))):
             out = await fn(f.name)
             self.assertIn("RELRO: Full RELRO", out)
             self.assertIn("NX: NX enabled", out)
@@ -187,7 +187,7 @@ class BinaryHardeningTest(unittest.IsolatedAsyncioTestCase):
     async def test_not_installed_hint(self):
         fn = _tool("check_binary_hardening")
         with tempfile.NamedTemporaryFile() as f, \
-             patch.object(sca, "_check_tool", return_value=False):
+             patch.object(sca._binary, "_check_tool", return_value=False):
             out = await fn(f.name)
             self.assertIn("not installed", out)
 
