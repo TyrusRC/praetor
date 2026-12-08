@@ -62,22 +62,42 @@ _UNREACHABLE = {
 }
 
 
-async def _request(method: str, path: str, json: dict | None = None) -> dict:
+async def _raw(method: str, path: str, json: dict | None = None):
+    """One send + classify. Returns (parsed, err_dict). On success `err_dict`
+    is None and `parsed` is whatever the endpoint returned (dict | list | …);
+    on failure `parsed` is None and `err_dict` carries the error payload.
+    Callers choose how to coerce the success shape — `_request` demands a
+    dict, `get_list` accepts a list, etc. Unifies error handling so one path
+    (HTTPStatusError with a list body, ValueError on non-JSON) cannot drop
+    the error dict shape every caller depends on.
+    """
     try:
         async with httpx.AsyncClient(base_url=_BASE, timeout=_TIMEOUT, headers=_headers()) as c:
             r = await c.request(method, path, json=json)
             r.raise_for_status()
-            data = r.json()
-            return data if isinstance(data, dict) else {"result": data}
+            return r.json(), None
     except httpx.ConnectError:
-        return dict(_UNREACHABLE)
+        return None, dict(_UNREACHABLE)
     except httpx.HTTPStatusError as e:
         try:
-            return e.response.json()
+            body = e.response.json()
         except ValueError:
-            return {"error": f"HTTP {e.response.status_code}: {e.response.text[:200]}"}
+            return None, {"error": f"HTTP {e.response.status_code}: {e.response.text[:200]}"}
+        if isinstance(body, dict):
+            return None, body
+        return None, {
+            "error": f"HTTP {e.response.status_code}",
+            "response": body,
+        }
     except (httpx.HTTPError, ValueError) as e:
-        return {"error": f"expedition API error: {e}"}
+        return None, {"error": f"expedition API error: {e}"}
+
+
+async def _request(method: str, path: str, json: dict | None = None) -> dict:
+    data, err = await _raw(method, path, json=json)
+    if err is not None:
+        return err
+    return data if isinstance(data, dict) else {"result": data}
 
 
 async def get(path: str) -> dict:
@@ -85,16 +105,15 @@ async def get(path: str) -> dict:
 
 
 async def get_list(path: str) -> list | dict:
-    """GET an endpoint that returns a JSON array (connections/messages/rules)."""
-    try:
-        async with httpx.AsyncClient(base_url=_BASE, timeout=_TIMEOUT, headers=_headers()) as c:
-            r = await c.get(path)
-            r.raise_for_status()
-            return r.json()
-    except httpx.ConnectError:
-        return dict(_UNREACHABLE)
-    except (httpx.HTTPError, ValueError) as e:
-        return {"error": f"expedition API error: {e}"}
+    """GET an endpoint that returns a JSON array (connections/messages/rules).
+
+    On transport/HTTP/JSON error returns the standard error dict so callers can
+    uniformly check `isinstance(x, dict) and "error" in x`.
+    """
+    data, err = await _raw("GET", path)
+    if err is not None:
+        return err
+    return data
 
 
 async def post(path: str, json: dict | None = None) -> dict:
@@ -103,3 +122,7 @@ async def post(path: str, json: dict | None = None) -> dict:
 
 async def delete(path: str) -> dict:
     return await _request("DELETE", path)
+
+
+async def put(path: str, json: dict | None = None) -> dict:
+    return await _request("PUT", path, json=json)
