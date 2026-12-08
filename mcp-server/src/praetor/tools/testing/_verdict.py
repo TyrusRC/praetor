@@ -268,4 +268,8 @@ async def enrich_with_haruspex(
         }
         return verdict
     except Exception:  # noqa: BLE001 - fail-open by contract, never blocks the verdict
+        # Catches Exception, NOT BaseException: CancelledError / KeyboardInterrupt
+        # / SystemExit propagate so a cancelled surrounding task is not recorded
+        # as a "clean, haruspex had no opinion" verdict (Rule 13b: no verdict
+        # without evidence).
         return verdict

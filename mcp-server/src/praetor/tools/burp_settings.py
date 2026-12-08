@@ -110,7 +110,7 @@ async def _export_project_options() -> dict:
         return {"error": "empty options JSON from Burp"}
     try:
         return {"options": _json.loads(blob)}
-    except Exception as e:
+    except _json.JSONDecodeError as e:
         return {"error": f"options JSON parse failed: {e}"}
 
 
@@ -127,7 +127,7 @@ async def _reimport_options(opts: dict) -> dict:
     """Serialise modified options and re-import at project level."""
     try:
         new_json = _json.dumps(opts)
-    except Exception as e:
+    except (TypeError, ValueError) as e:
         return {"error": f"serialise failed: {e}"}
     res = await client.post(
         "/api/burp-control/options", json={"level": "project", "json": new_json}
