@@ -501,6 +501,14 @@ def register(mcp: FastMCP):
                 return {"ok": True, "cleared": before, "ui_race_window": _UI_RACE_NOTE}
 
         if a in _MANUAL:
-            return {"manual": _MANUAL[a], "montoya": False}
+            # Keep `manual` + `montoya: False` for every caller that already
+            # dispatches on them; add `error` so a generic `"error" in result`
+            # check (the dominant pattern) does not silently miss this
+            # "cannot do that from Montoya" branch.
+            return {
+                "error": _MANUAL[a],
+                "manual": _MANUAL[a],
+                "montoya": False,
+            }
 
         return {"error": f"unknown action '{action}' — see docstring for the supported set"}

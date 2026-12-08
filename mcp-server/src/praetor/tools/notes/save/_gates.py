@@ -5,6 +5,8 @@ are pure and synchronous except recon_gate, which resolves recon_gate_check via
 an inline import at call time so the test patch target stays valid.
 """
 
+import re as _re
+
 from praetor.tools._vuln_class import canonical
 from praetor.tools.advisor._context import word_boundary_pattern
 from praetor.tools.advisor_kb import (
@@ -361,8 +363,6 @@ def chain_with_gate(chain_with, resolved_domain: str) -> str | None:
 # Catches the most common evidence-quality failures that reach save_finding:
 # poc_request with no HTTP verb, impact that is too terse to convey meaning,
 # high-severity findings with no concrete data reference.
-
-import re as _re
 
 _HTTP_VERB_RE = _re.compile(
     r"\b(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|TRACE|CONNECT)\b"
