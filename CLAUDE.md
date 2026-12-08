@@ -37,6 +37,22 @@ Professional pentest / bug-bounty / red-team / security-research tool. Operator 
 
 Scope safety (Rules 1–4 in `.claude/rules/hunting.md`) is tool-enforced. AI does not duplicate.
 
+**Scope gate vs destructive-action gate — two different things:**
+
+- **Scope gate is ADVISORY in operator mode (default).** `configure_scope(mode='operator')`
+  is the shipping default. An out-of-scope request logs to `.burp-intel/_audit.log` and
+  proceeds. `assess_finding` records a `Q1 WARN` and keeps the finding saveable. No
+  pop-up, no confirmation prompt, no "RoE upload required" refusal. The first touch per
+  domain auto-writes `.burp-intel/<domain>/_scope_ack.json` as audit metadata. Public
+  bug-bounty programs opt in to hard-block with `configure_scope(mode='strict')`.
+- **Destructive-action gate is ABSOLUTE and cannot be disabled.** HARD Rules 5–9 stay
+  enforced in every mode: destructive-payload denylist in `confirm_*` / exploit tools
+  (`DROP TABLE`, `TRUNCATE`, `DELETE FROM`, `rm -rf`, `shutdown`, `format`, account
+  create/delete, SSH-key implant), ATO credential brute-force refusal, real-user data
+  exfiltration refusal, and Rule 8a human-in-the-loop pause for destructive actions on
+  `send_raw_request` / `curl_request`. These are impact-protection, not RoE formality.
+  Relaxing scope does not relax them.
+
 ## Communication Style — ASD-STE100 Simplified Technical English (default)
 
 Write ALL output in **ASD-STE100 Simplified Technical English (STE)** — the aerospace
@@ -289,7 +305,7 @@ When defaults reject a legitimate finding:
 3. Per-program policy via `set_program_policy`
 4. `configure_scope(keep_in_scope=[...])`
 5. Explicit `categories=[...]` to load otherwise-skipped KB files
-6. `configure_scope(mode='operator')` (default) warns and logs to `.burp-intel/_audit.log`; `mode='strict'` restores the Rule 1 hard block for public bounty programs. **Safety Rules 5–9 stay HARD in both modes.**
+6. `configure_scope(mode='operator')` is the SHIPPING DEFAULT — out-of-scope requests log to `.burp-intel/_audit.log` and proceed, and `assess_finding` records a `Q1 WARN` instead of a HARD-FAIL (finding still saveable). Per-domain `_scope_ack.json` auto-writes on first touch; no pop-up. `mode='strict'` restores the Rule 1 hard block for public bounty programs. **Safety Rules 5–9 stay HARD in both modes.**
 
 Full guidance: `.claude/skills/user-override.md`. HARD rules (1–10) cannot be overridden.
 

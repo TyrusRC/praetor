@@ -15,13 +15,13 @@ These rules are ALWAYS active. They override conflicting behavior. Each rule has
 
 When tier text and per-skill text disagree, the rule number wins. Skill files reference rules by number — do not restate.
 
-## Scope (1–4) — HARD
+## Scope (1–4) — HARD in strict, ADVISORY in operator
 
-1. **Never send requests to out-of-scope domains.** Before any request to a new domain call `check_scope(url)`. If not in scope, STOP.
-   **1a. Engagement modes (operator default):**
-   - `configure_scope(mode='operator')` — DEFAULT. Out-of-scope requests append to `.burp-intel/_audit.log` (JSONL) and proceed. Trust model: operator owns scope authorization (private contract / SOW).
-   - `configure_scope(mode='strict')` — Rule 1 hard-block. Use for public bounty programs with published scope.
-   - Safety Rules 5–9 stay HARD regardless of mode. Destructive denylist in `confirm_*` does not relax.
+1. **Respect configured scope.** Before a new domain, `check_scope(url)` is still the right first move. Behaviour on an out-of-scope hit depends on the engagement mode (Rule 1a).
+   **1a. Engagement modes — operator is the shipping default:**
+   - `configure_scope(mode='operator')` — **DEFAULT, no RoE upload required.** Out-of-scope requests append to `.burp-intel/_audit.log` (JSONL) and proceed without a pop-up or confirmation prompt. `assess_finding` records a `Q1 WARN` instead of a hard-fail; the finding stays saveable. The first tool call per domain auto-writes `.burp-intel/<domain>/_scope_ack.json` as audit metadata. Trust model: operator owns scope authorization (private contract, internal audit, bug-bounty program). No paperwork gate.
+   - `configure_scope(mode='strict')` — explicit opt-in. Rule 1 hard-block, `assess_finding` verdicts `DO NOT REPORT` on out-of-scope. Use for public bug-bounty programs with published scope.
+   - Safety Rules 5–9 stay HARD regardless of mode. Destructive denylist in `confirm_*`, ATO brute-force refusal, real-user exfil refusal, and Rule 8a human-in-the-loop pause do NOT relax. Scope gate is RoE formality; the Rules 5–9 gates are impact-protection.
 2. **Never follow redirects to out-of-scope domains.** Note the redirect; don't follow.
 3. **Respect excluded paths** (`/logout`, `/delete-account`, etc. per program policy).
 4. **When in doubt about scope, ASK.** Don't assume a subdomain or API is in scope.

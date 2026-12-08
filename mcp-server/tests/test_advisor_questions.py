@@ -82,12 +82,18 @@ class Q1ScopeTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["reason"], "override")
         self.assertTrue(any("Q1 OVERRIDE" in i for i in ctx.issues))
 
-    async def test_operator_mode_passes_without_call(self):
+    async def test_operator_mode_warns_but_passes_on_oos(self):
+        # Operator mode (default) downgrades scope miss to WARN — passed=True,
+        # verdict stays unset, finding is saveable.
+        from unittest.mock import AsyncMock, patch
         ctx = _ctx(domain="example.com")
-        # Default _scope_mode returns "operator" in tests
-        result = await q1_scope.check(ctx)
+        with patch(
+            "praetor.tools.advisor_kb.q1_scope.client.post",
+            new=AsyncMock(return_value={"in_scope": False}),
+        ):
+            result = await q1_scope.check(ctx)
         self.assertTrue(result["passed"])
-        self.assertTrue(any("operator-mode" in i for i in ctx.issues))
+        self.assertTrue(any("Q1 WARN" in i for i in ctx.issues))
         self.assertNotEqual(ctx.verdict, "DO NOT REPORT")
 
 
