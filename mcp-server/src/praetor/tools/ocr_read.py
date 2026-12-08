@@ -20,36 +20,23 @@ shells out.
 from __future__ import annotations
 
 import asyncio
-import shutil
-import subprocess
 from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
 
+from praetor.tools import _ocr
 from praetor.tools.notes._findings_io import _sanitized
 
 
+# Thin aliases: test suites patch these names via
+# `praetor.tools.ocr_read._tesseract_available` / `_run_tesseract_text`.
 def _tesseract_available() -> bool:
-    return shutil.which("tesseract") is not None
+    return _ocr.available()
 
 
 def _run_tesseract_text(path: str) -> str | None:
-    """Plain-text OCR via the tesseract CLI.
-
-    Returns:
-        None when the tesseract binary cannot be spawned or crashed (so the
-        caller can degrade with the install hint even if `_tesseract_available`
-        raced); an empty string when tesseract ran cleanly but the image has
-        no text; the extracted text otherwise. Never raises.
-    """
-    try:
-        proc = subprocess.run(
-            ["tesseract", str(path), "stdout", "--psm", "11"],
-            capture_output=True, text=True, timeout=90,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return proc.stdout.strip()
+    """Plain-text OCR. See `praetor.tools._ocr.run_text` for semantics."""
+    return _ocr.run_text(path)
 
 
 def _resolve_screenshot_path(path: str, domain: str, filename: str) -> Path | None:

@@ -11,11 +11,11 @@ these tools execute + verify and record an operator-log trace. No LLM, no key.
 from __future__ import annotations
 
 import asyncio
-import shutil
-import subprocess
 from datetime import datetime, timezone
 
 from mcp.server.fastmcp import FastMCP
+
+from praetor.tools import _ocr
 
 from ._device import DeviceError, backend_for, resolve_device
 from ._store import artifact_dir, log_action
@@ -37,25 +37,16 @@ def _ocr_boxes(png_path) -> list[dict] | None:
     """tesseract TSV -> [{text, conf, center:[x,y], bbox}]. None when tesseract is
     missing (so the caller can distinguish "unavailable" from "no match"); [] on
     any OCR failure."""
-    if not shutil.which("tesseract"):
+    rows = _ocr.run_tsv_rows(png_path)
+    if rows is None:
         return None
-    try:
-        proc = subprocess.run(["tesseract", str(png_path), "stdout", "--psm", "11", "tsv"],
-                              capture_output=True, text=True, timeout=90)
-    except (OSError, subprocess.SubprocessError):
-        return []
-    out: list[dict] = []
-    for line in proc.stdout.splitlines()[1:]:
-        c = line.split("\t")
-        if len(c) < 12 or not c[11].strip():
-            continue
-        try:
-            left, top, w, h, conf = int(c[6]), int(c[7]), int(c[8]), int(c[9]), float(c[10])
-        except ValueError:
-            continue
-        out.append({"text": c[11].strip(), "conf": conf,
-                    "center": [left + w // 2, top + h // 2], "bbox": [left, top, w, h]})
-    return out
+    return [
+        {"text": r["text"].strip(), "conf": r["conf"],
+         "center": [r["left"] + r["width"] // 2, r["top"] + r["height"] // 2],
+         "bbox": [r["left"], r["top"], r["width"], r["height"]]}
+        for r in rows
+        if r["text"].strip()
+    ]
 
 
 async def _locate_element(dev, text: str, domain: str) -> tuple[str, list[dict], str]:

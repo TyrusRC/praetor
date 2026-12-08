@@ -13,9 +13,9 @@ out to tesseract.
 from __future__ import annotations
 
 import re
-import shutil
-import subprocess
 from collections import defaultdict
+
+from praetor.tools import _ocr
 
 # A key on a line means "the value on this line is sensitive". Matched as a WHOLE
 # normalised token (header/field NAME), never as a substring — substring matching
@@ -147,7 +147,7 @@ def _merge_boxes(boxes: list[list[int]], y_tol: int = 8, x_gap: int = 30,
 
 
 def tesseract_available() -> bool:
-    return shutil.which("tesseract") is not None
+    return _ocr.available()
 
 
 def _ocr_words(path: str, min_conf: float = 10.0) -> list[dict]:
@@ -155,30 +155,16 @@ def _ocr_words(path: str, min_conf: float = 10.0) -> list[dict]:
     line's redaction must extend over GARBLED (low-conf) token words too, or the
     secret leaks; standalone value-matching re-gates on higher confidence. Empty
     list on failure."""
-    try:
-        proc = subprocess.run(
-            ["tesseract", str(path), "stdout", "--psm", "11", "tsv"],
-            capture_output=True, text=True, timeout=90,
-        )
-    except (OSError, subprocess.SubprocessError):
+    rows = _ocr.run_tsv_rows(path)
+    if not rows:  # None (unavailable / crash) or [] (empty)
         return []
-    words: list[dict] = []
-    for line in proc.stdout.splitlines()[1:]:   # skip header row
-        f = line.split("\t")
-        if len(f) < 12:
-            continue
-        try:
-            level = int(f[0])
-            left, top, w, h = int(f[6]), int(f[7]), int(f[8]), int(f[9])
-            conf = float(f[10])
-        except ValueError:
-            continue
-        text = f[11]
-        if level != 5 or conf < min_conf or not text.strip():
-            continue
-        words.append({"text": text, "left": left, "top": top, "width": w,
-                      "height": h, "conf": conf, "line": f"{f[2]}-{f[3]}-{f[4]}"})
-    return words
+    return [
+        {"text": r["text"], "left": r["left"], "top": r["top"],
+         "width": r["width"], "height": r["height"], "conf": r["conf"],
+         "line": r["line_id"]}
+        for r in rows
+        if r["level"] == 5 and r["conf"] >= min_conf and r["text"].strip()
+    ]
 
 
 def _trailing_fraction(boxes: list[list[int]], coverage: float) -> list[list[int]]:
