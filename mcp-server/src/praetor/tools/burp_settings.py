@@ -34,6 +34,30 @@ SETTABLE actions (call `praetor.client`, verbatim endpoints):
     task_engine_set       POST /api/burp-control/task-engine  {state}  (pause/resume
                              Burp's global task execution engine — TaskExecutionEngine)
 
+READ-ONLY DIAGNOSTIC HELPERS (parse the options_get JSON — read Montoya-only, no new
+Java). Use these first when capture is broken before touching options_set:
+    proxy_listeners_get     — parsed proxy.request_listeners entries (bind, port,
+                              running, invisible, cert_mode, redirect)
+    upstream_proxy_get      — parsed proxy.upstream_proxy (outbound chain rules)
+    tls_passthrough_get     — parsed proxy.ssl_pass_through rules (hosts Burp lets
+                              bypass TLS decryption — a match here explains 'no
+                              history for that host')
+    http_history_filter_get — proxy.http_history_filter + websockets_history_filter
+                              + misc filter (what's HIDDEN from the UI vs ignored)
+    capture_diag            — one-shot summary: listeners running/invisible, TLS
+                              pass-through hosts, upstream chain count. First call
+                              when you suspect Burp is NOT capturing a target.
+
+FOCUSED WRITE HELPERS (export options -> patch -> re-import; safer than hand-editing
+the whole options_set blob):
+    tls_passthrough_add       url=<host regex>  — append {enabled:true, host, protocol:any}
+                              to proxy.ssl_pass_through.rules. Use when a WAF rejects
+                              Burp's TLS fingerprint on one host but subdomains must
+                              stay MITM'd (narrow rule, e.g. '^dust\\.tt$').
+    tls_passthrough_remove    url=<exact host regex> — remove entries whose host
+                              equals the string.
+    tls_passthrough_clear_all — empty proxy.ssl_pass_through.rules (fresh slate).
+
 NOT SETTABLE via Montoya (returns a documented {"manual": ..., "montoya": False} dict;
 `praetor.client` is never called, no silent error):
     proxy_listener        — Proxy > Proxy settings > Proxy listeners
@@ -54,11 +78,63 @@ NOT SETTABLE via Montoya (returns a documented {"manual": ..., "montoya": False}
 Unknown action -> {"error": "unknown action '<a>' — see docstring for the supported set"}
 """
 
+import asyncio
+import json as _json
+
 from mcp.server.fastmcp import FastMCP
 
 from praetor import client
 from praetor.tools._scope_mode import set_mode
 from praetor.tools.proxy_control._config import _DANGEROUS_HEADER_PATTERNS
+
+# Serialises every export→mutate→reimport on the full Burp options blob so
+# concurrent MCP callers cannot clobber each other's edits. Cross-process races
+# with an operator editing the same section in the Burp UI between export and
+# reimport are still possible — the handlers that mutate options surface a
+# `ui_race_window` note so the operator sees the window exists.
+_OPTIONS_WRITE_LOCK = asyncio.Lock()
+_UI_RACE_NOTE = (
+    "Burp options were re-imported as a whole; any manual UI edit made between "
+    "the export and reimport of THIS call is overwritten. Avoid UI edits while "
+    "tls_passthrough_* runs."
+)
+
+
+async def _export_project_options() -> dict:
+    """Fetch project-level options and return parsed dict or {"error": ...}."""
+    raw = await client.get("/api/burp-control/options", params={"level": "project"})
+    if "error" in raw:
+        return {"error": raw["error"]}
+    blob = raw.get("json", "")
+    if not isinstance(blob, str) or not blob:
+        return {"error": "empty options JSON from Burp"}
+    try:
+        return {"options": _json.loads(blob)}
+    except Exception as e:
+        return {"error": f"options JSON parse failed: {e}"}
+
+
+def _dig(d, *path, default=None):
+    cur = d
+    for k in path:
+        if not isinstance(cur, dict) or k not in cur:
+            return default
+        cur = cur[k]
+    return cur
+
+
+async def _reimport_options(opts: dict) -> dict:
+    """Serialise modified options and re-import at project level."""
+    try:
+        new_json = _json.dumps(opts)
+    except Exception as e:
+        return {"error": f"serialise failed: {e}"}
+    res = await client.post(
+        "/api/burp-control/options", json={"level": "project", "json": new_json}
+    )
+    if "error" in res:
+        return {"error": res["error"]}
+    return {"ok": True, "detail": res}
 
 _MANUAL: dict[str, str] = {
     "proxy_listener": (
@@ -121,6 +197,14 @@ def register(mcp: FastMCP):
         intercept_on, intercept_off, intercept_status, match_replace_list,
         match_replace_add, match_replace_delete, match_replace_clear, options_get,
         options_set, task_engine_get, task_engine_set.
+
+        Read-only diagnostic helpers (parsed from options_get JSON):
+        proxy_listeners_get, upstream_proxy_get, tls_passthrough_get,
+        http_history_filter_get, capture_diag.
+
+        Focused write helpers (safer than options_set with full blob):
+        tls_passthrough_add (url=<host regex>), tls_passthrough_remove
+        (url=<exact host regex>), tls_passthrough_clear_all.
 
         Not settable via Montoya — returns {"manual": "...", "montoya": False}
         naming the Burp UI location, WITHOUT calling the extension: proxy_listener,
@@ -275,6 +359,146 @@ def register(mcp: FastMCP):
             if "error" in data:
                 return {"error": data["error"]}
             return data
+
+        if a == "proxy_listeners_get":
+            got = await _export_project_options()
+            if "error" in got:
+                return got
+            listeners = _dig(got["options"], "proxy", "request_listeners", default=[])
+            if not isinstance(listeners, list):
+                return {"listeners": [], "note": "proxy.request_listeners absent or wrong shape"}
+            out = []
+            for L in listeners:
+                if not isinstance(L, dict):
+                    continue
+                out.append({
+                    "listen_mode": L.get("listen_mode"),
+                    "listener_port": L.get("listener_port"),
+                    "listener_specific_address": L.get("listener_specific_address"),
+                    "running": L.get("running"),
+                    "support_invisible_proxying": L.get("support_invisible_proxying"),
+                    "redirect_to_host": L.get("redirect_to_host"),
+                    "redirect_to_port": L.get("redirect_to_port"),
+                    "force_use_ssl": L.get("force_use_ssl"),
+                    "certificate_mode": L.get("certificate_mode"),
+                })
+            return {"listeners": out, "count": len(out)}
+
+        if a == "upstream_proxy_get":
+            got = await _export_project_options()
+            if "error" in got:
+                return got
+            up = _dig(got["options"], "proxy", "upstream_proxy", default={})
+            return {"upstream_proxy": up}
+
+        if a == "tls_passthrough_get":
+            got = await _export_project_options()
+            if "error" in got:
+                return got
+            tls = _dig(got["options"], "proxy", "ssl_pass_through", default={})
+            return {"ssl_pass_through": tls}
+
+        if a == "http_history_filter_get":
+            got = await _export_project_options()
+            if "error" in got:
+                return got
+            opts = got["options"]
+            return {
+                "proxy_http_history_filter": _dig(opts, "proxy", "http_history_filter", default={}),
+                "proxy_websockets_history_filter": _dig(opts, "proxy", "websockets_history_filter", default={}),
+                "misc_filter": _dig(opts, "proxy", "misc", default={}),
+            }
+
+        if a == "capture_diag":
+            got = await _export_project_options()
+            if "error" in got:
+                return got
+            opts = got["options"]
+            listeners_raw = _dig(opts, "proxy", "request_listeners", default=[]) or []
+            running = [L for L in listeners_raw if isinstance(L, dict) and L.get("running")]
+            invisible = [L for L in running if L.get("support_invisible_proxying")]
+            upstream = _dig(opts, "proxy", "upstream_proxy", default={})
+            upstream_rules = upstream.get("servers", []) if isinstance(upstream, dict) else []
+            tls = _dig(opts, "proxy", "ssl_pass_through", default={})
+            tls_hosts = tls.get("rules", []) if isinstance(tls, dict) else []
+            return {
+                "listeners_running": len(running),
+                "listeners_invisible": len(invisible),
+                "listeners_summary": [
+                    {
+                        "bind": f"{L.get('listener_specific_address') or '*'}:{L.get('listener_port')}",
+                        "mode": L.get("listen_mode"),
+                        "invisible": L.get("support_invisible_proxying"),
+                        "cert_mode": L.get("certificate_mode"),
+                    } for L in running
+                ],
+                "upstream_proxy_rules": len(upstream_rules),
+                "tls_passthrough_rule_count": len(tls_hosts),
+                "tls_passthrough_rules": tls_hosts,
+                "hint": (
+                    "If listeners_running=0 -> Burp is not listening. "
+                    "If tls_passthrough rules match your target -> Burp is forwarding TLS blind "
+                    "(no decrypt, no history). "
+                    "If upstream_proxy rules point outbound somewhere unexpected -> capture goes elsewhere."
+                ),
+            }
+
+        if a == "tls_passthrough_add":
+            host_pat = (url or "").strip()
+            if not host_pat:
+                return {"error": "tls_passthrough_add requires url=<host regex> (e.g. '^dust\\.tt$')"}
+            async with _OPTIONS_WRITE_LOCK:
+                got = await _export_project_options()
+                if "error" in got:
+                    return got
+                opts = got["options"]
+                tls = opts.setdefault("proxy", {}).setdefault("ssl_pass_through", {})
+                rules = tls.setdefault("rules", [])
+                if not isinstance(rules, list):
+                    rules = []
+                    tls["rules"] = rules
+                if any(isinstance(r, dict) and r.get("host") == host_pat for r in rules):
+                    return {"ok": True, "note": f"rule '{host_pat}' already present", "rule_count": len(rules)}
+                rules.append({"enabled": True, "host": host_pat, "protocol": "any"})
+                res = await _reimport_options(opts)
+                if "error" in res:
+                    return res
+                return {"ok": True, "added": host_pat, "rule_count": len(rules), "ui_race_window": _UI_RACE_NOTE}
+
+        if a == "tls_passthrough_remove":
+            host_pat = (url or "").strip()
+            if not host_pat:
+                return {"error": "tls_passthrough_remove requires url=<host regex to remove>"}
+            async with _OPTIONS_WRITE_LOCK:
+                got = await _export_project_options()
+                if "error" in got:
+                    return got
+                opts = got["options"]
+                tls = _dig(opts, "proxy", "ssl_pass_through", default={})
+                rules = tls.get("rules", []) if isinstance(tls, dict) else []
+                new_rules = [r for r in rules if not (isinstance(r, dict) and r.get("host") == host_pat)]
+                removed = len(rules) - len(new_rules)
+                if removed == 0:
+                    return {"ok": True, "note": f"no rule matched '{host_pat}'", "rule_count": len(rules)}
+                tls["rules"] = new_rules
+                res = await _reimport_options(opts)
+                if "error" in res:
+                    return res
+                return {"ok": True, "removed": removed, "rule_count": len(new_rules), "ui_race_window": _UI_RACE_NOTE}
+
+        if a == "tls_passthrough_clear_all":
+            async with _OPTIONS_WRITE_LOCK:
+                got = await _export_project_options()
+                if "error" in got:
+                    return got
+                opts = got["options"]
+                tls = opts.setdefault("proxy", {}).setdefault("ssl_pass_through", {})
+                before = len(tls.get("rules", []) or [])
+                tls["rules"] = []
+                res = await _reimport_options(opts)
+                if "error" in res:
+                    return res
+                return {"ok": True, "cleared": before, "ui_race_window": _UI_RACE_NOTE}
 
         if a in _MANUAL:
             return {"manual": _MANUAL[a], "montoya": False}
