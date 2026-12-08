@@ -343,8 +343,17 @@ def chain_with_gate(chain_with, resolved_domain: str) -> str | None:
                         f"{', '.join(bad_chain)}. Re-verify each before chaining, "
                         f"or pass overrides=['q4_dedup:reviewed'] only after manual confirmation."
                     )
-        except (OSError, ValueError):
-            pass  # best-effort
+        except (OSError, ValueError) as e:
+            # Fail-closed: a swallowed read/parse error lets a dead anchor pass
+            # the Rule 10c dedup gate silently. Surface it so the operator fixes
+            # the store (or passes overrides=['q4_dedup:...']) instead of
+            # shipping a finding chained to a missing or corrupt anchor.
+            return (
+                f"CHAIN GATE: cannot validate chain_with anchors for "
+                f"'{resolved_domain}' ({type(e).__name__}: {e}). Fix the findings "
+                f"store, or pass overrides=['q4_dedup:reviewed'] after manual "
+                f"confirmation each anchor exists and is not dead."
+            )
     return None
 
 
