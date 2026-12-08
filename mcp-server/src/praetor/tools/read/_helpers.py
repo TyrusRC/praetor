@@ -1,11 +1,13 @@
 """Shared helpers + constants for the read tools."""
 
 import re
+from typing import Any
 from urllib.parse import urlsplit, parse_qsl
 
 
 from praetor import client
 from praetor.processing.formatters import format_proxy_table, format_findings
+from praetor.tools._envelope import compact, truncate_body
 
 
 _REDIRECT_STATUSES = {301, 302, 303, 307, 308}
@@ -84,9 +86,20 @@ def _detect_error_markers(body: str) -> list[str]:
 
 
 def _slice_request_detail(
-    data: dict, fields: list[str], body_first: int, body_last: int
+    data: dict,
+    fields: list[str],
+    body_first: int,
+    body_last: int,
+    max_body_bytes: int = 0,
 ) -> dict:
-    """Return a dict containing only the requested fields. Unknown fields are skipped silently."""
+    """Return a dict containing only the requested fields. Unknown fields are skipped silently.
+
+    When `max_body_bytes > 0`, response_body / request_body are capped at
+    that length and the envelope gains `truncated` (bool) +
+    `body_sha256` (str) so the caller can detect and re-fetch the full
+    content. `max_body_bytes=0` preserves the legacy head+tail slicing
+    (`body_first` / `body_last`).
+    """
     requested = [f for f in fields if f in _DETAIL_FIELDS]
     if not requested:
         return {"error": "no recognised fields", "allowed": sorted(_DETAIL_FIELDS)}
@@ -96,7 +109,17 @@ def _slice_request_detail(
     resp_headers = data.get("response_headers", []) or []
     req_headers = data.get("request_headers", []) or []
     resp_body = data.get("response_body", "") or ""
+    req_body = data.get("request_body", "") or ""
     status = data.get("status_code")
+
+    def _body(raw: str) -> tuple[Any, bool, str | None]:
+        if max_body_bytes and max_body_bytes > 0:
+            return truncate_body(raw, max_body_bytes)
+        return _trim_body(raw, body_first, body_last), False, None
+
+    truncated_any = False
+    body_sha_resp: str | None = None
+    body_sha_req: str | None = None
 
     out: dict = {}
     for f in requested:
@@ -110,8 +133,18 @@ def _slice_request_detail(
         elif f == "query_params":    out[f] = dict(parse_qsl(parsed.query)) if parsed and parsed.query else {}
         elif f == "request_headers":  out[f] = req_headers
         elif f == "response_headers": out[f] = resp_headers
-        elif f == "request_body":  out[f] = _trim_body(data.get("request_body", "") or "", body_first, body_last)
-        elif f == "response_body": out[f] = _trim_body(resp_body, body_first, body_last)
+        elif f == "request_body":
+            body, trunc, sha = _body(req_body)
+            out[f] = body
+            if trunc:
+                truncated_any = True
+                body_sha_req = sha
+        elif f == "response_body":
+            body, trunc, sha = _body(resp_body)
+            out[f] = body
+            if trunc:
+                truncated_any = True
+                body_sha_resp = sha
         elif f == "content_type":  out[f] = _header_lookup(resp_headers, "Content-Type")
         elif f == "location_header": out[f] = _header_lookup(resp_headers, "Location")
         elif f == "set_cookie":    out[f] = _set_cookie_values(resp_headers)
@@ -119,6 +152,15 @@ def _slice_request_detail(
         elif f == "has_redirect":  out[f] = status in _REDIRECT_STATUSES
         elif f == "error_markers": out[f] = _detect_error_markers(resp_body)
 
+    # User-requested fields stay — caller asked for them, even an explicit
+    # None reads as "not present on this entry" (existing test contract).
+    # We only add internal markers when they carry signal.
+    if truncated_any:
+        out["truncated"] = True
+        if body_sha_resp:
+            out["response_body_sha256"] = body_sha_resp
+        if body_sha_req:
+            out["request_body_sha256"] = body_sha_req
     return out
 
 

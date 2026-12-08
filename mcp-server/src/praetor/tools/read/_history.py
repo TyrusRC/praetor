@@ -100,6 +100,7 @@ def register(mcp: FastMCP):
         fields: list[str] | None = None,
         body_first: int = 1024,
         body_last: int = 0,
+        max_body_bytes: int = 0,
     ) -> str | dict:
         """Get request/response details for a proxy history item.
 
@@ -113,15 +114,22 @@ def register(mcp: FastMCP):
                 has_redirect, location_header, set_cookie, error_markers.
                 Common triage slice: ['status_code', 'content_type', 'has_form',
                 'has_redirect', 'location_header'] — ~99% token reduction vs str.
-            body_first: Head bytes to keep when fields= slice includes bodies (default 1024)
-            body_last: Tail bytes to keep when fields= slice includes bodies (default 0)
+            body_first: Head bytes to keep when fields= slice includes bodies
+                (default 1024). Ignored when max_body_bytes>0.
+            body_last: Tail bytes to keep when fields= slice includes bodies
+                (default 0). Ignored when max_body_bytes>0.
+            max_body_bytes: When >0 (recommended, 4096 is a good default),
+                cap request/response body length and stamp the envelope with
+                `truncated=True` + `response_body_sha256`/`request_body_sha256`
+                so the caller can detect elision and re-fetch. Supersedes the
+                legacy body_first/body_last head+tail slice.
         """
         data = await client.get(f"/api/proxy/history/{index}")
         if "error" in data:
             return {"error": data["error"]} if fields else f"Error: {data['error']}"
 
         if fields:
-            return _slice_request_detail(data, fields, body_first, body_last)
+            return _slice_request_detail(data, fields, body_first, body_last, max_body_bytes)
 
         # Legacy str format — preserve existing behavior for backwards compat
         lines = []
