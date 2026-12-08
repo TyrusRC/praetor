@@ -123,6 +123,19 @@ def _dig(d, *path, default=None):
     return cur
 
 
+async def _passthrough(coro) -> dict:
+    """Await a client.<verb>() coroutine and normalise the result. Every
+    downstream passthrough branch previously open-coded `data = await …;
+    if "error" in data: return {"error": data["error"]}; return data` —
+    thirteen near-identical copies that drift any time the error shape
+    changes. Centralise here; branches with pre-validation still own that
+    step, then hand off to this helper."""
+    data = await coro
+    if isinstance(data, dict) and "error" in data:
+        return {"error": data["error"]}
+    return data
+
+
 async def _reimport_options(opts: dict) -> dict:
     """Serialise modified options and re-import at project level."""
     try:
@@ -228,18 +241,12 @@ def register(mcp: FastMCP):
         a = action.lower()
 
         if a == "scope_get":
-            data = await client.get("/api/scope")
-            if "error" in data:
-                return {"error": data["error"]}
-            return data
+            return await _passthrough(client.get("/api/scope"))
 
         if a == "scope_check":
             if not url:
                 return {"error": "scope_check requires url"}
-            data = await client.post("/api/scope/check", json={"url": url})
-            if "error" in data:
-                return {"error": data["error"]}
-            return data
+            return await _passthrough(client.post("/api/scope/check", json={"url": url}))
 
         if a in ("scope_add", "scope_exclude"):
             try:
@@ -254,37 +261,23 @@ def register(mcp: FastMCP):
                 "keep_in_scope": [],
                 "mode": mode,
             }
-            data = await client.post("/api/scope/configure", json=payload)
-            if "error" in data:
-                return {"error": data["error"]}
-            return data
+            return await _passthrough(client.post("/api/scope/configure", json=payload))
 
         if a == "intercept_on":
-            data = await client.post("/api/intercept/enable")
-            if "error" in data:
-                return {"error": data["error"]}
-            return data
+            return await _passthrough(client.post("/api/intercept/enable"))
 
         if a == "intercept_off":
-            data = await client.post("/api/intercept/disable")
-            if "error" in data:
-                return {"error": data["error"]}
-            return data
+            return await _passthrough(client.post("/api/intercept/disable"))
 
         if a == "intercept_status":
-            data = await client.get("/api/intercept/status")
-            if "error" in data:
-                return {"error": data["error"]}
-            return data
+            return await _passthrough(client.get("/api/intercept/status"))
 
         if a == "options_get":
             lvl = (level or "project").lower()
             if lvl not in ("project", "user"):
                 return {"error": "level must be 'project' or 'user'"}
-            data = await client.get("/api/burp-control/options", params={"level": lvl})
-            if "error" in data:
-                return {"error": data["error"]}
-            return data
+            return await _passthrough(
+                client.get("/api/burp-control/options", params={"level": lvl}))
 
         if a == "options_set":
             lvl = (level or "project").lower()
@@ -292,47 +285,29 @@ def register(mcp: FastMCP):
                 return {"error": "level must be 'project' or 'user'"}
             if not options_json:
                 return {"error": "options_set requires options_json (a Burp options JSON string)"}
-            data = await client.post(
-                "/api/burp-control/options", json={"level": lvl, "json": options_json})
-            if "error" in data:
-                return {"error": data["error"]}
-            return data
+            return await _passthrough(client.post(
+                "/api/burp-control/options", json={"level": lvl, "json": options_json}))
 
         if a == "task_engine_get":
-            data = await client.get("/api/burp-control/task-engine")
-            if "error" in data:
-                return {"error": data["error"]}
-            return data
+            return await _passthrough(client.get("/api/burp-control/task-engine"))
 
         if a == "task_engine_set":
             want = (state or "").strip().upper()
             if want not in ("RUNNING", "PAUSED"):
                 return {"error": "task_engine_set requires state='RUNNING' or 'PAUSED'"}
-            data = await client.post(
-                "/api/burp-control/task-engine", json={"state": want})
-            if "error" in data:
-                return {"error": data["error"]}
-            return data
+            return await _passthrough(client.post(
+                "/api/burp-control/task-engine", json={"state": want}))
 
         if a == "match_replace_list":
-            data = await client.get("/api/match-replace")
-            if "error" in data:
-                return {"error": data["error"]}
-            return data
+            return await _passthrough(client.get("/api/match-replace"))
 
         if a == "match_replace_delete":
             if not rule_id:
                 return {"error": "match_replace_delete requires rule_id"}
-            data = await client.delete(f"/api/match-replace/{rule_id}")
-            if "error" in data:
-                return {"error": data["error"]}
-            return data
+            return await _passthrough(client.delete(f"/api/match-replace/{rule_id}"))
 
         if a == "match_replace_clear":
-            data = await client.post("/api/match-replace/clear")
-            if "error" in data:
-                return {"error": data["error"]}
-            return data
+            return await _passthrough(client.post("/api/match-replace/clear"))
 
         if a == "match_replace_add":
             if not rules:
@@ -355,10 +330,7 @@ def register(mcp: FastMCP):
                             + " Re-run with force=True if intentional."
                         )
                     }
-            data = await client.post("/api/match-replace/add", json={"rules": rules})
-            if "error" in data:
-                return {"error": data["error"]}
-            return data
+            return await _passthrough(client.post("/api/match-replace/add", json={"rules": rules}))
 
         if a == "proxy_listeners_get":
             got = await _export_project_options()
