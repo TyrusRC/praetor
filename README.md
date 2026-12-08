@@ -96,11 +96,17 @@ LLM client <- stdio MCP -> server ─┤─ non-HTTP lane ─> burp-expedition e
 - Request evasion layer randomizes outbound traffic patterns to avoid blue-team detection (WAF, IDS, SIEM correlation, bot fingerprinting). Four profiles: `off` (default), `light` (fingerprint rotation + Accept-Language variation), `moderate` (+ header order shuffling + decoy injection + Sec-Fetch variation), `full` (+ Referer injection + cache-control randomization). Caller-supplied headers always win. Opt-in via `set_evasion_profile` or `PRAETOR_EVASION` env var
 - Per-host noise governor (`set_noise_profile`) paces request rate with token-bucket + jitter — stays under WAF per-minute thresholds across the whole session
 
-**Server-Side Pipeline**
-- `run_pipeline` executes a sequence of tool calls in one MCP round trip — N calls compressed to 1. Only the final result enters model context; intermediate results stay server-side. Supports result forwarding between steps (`$prev`, `$step.N`). Max 20 steps per pipeline
-- **Chain policy (MCP07)**: a denylist of dangerous tool-pair sequences (e.g. `extract_js_secrets` → `curl_request`) blocks data-exfiltration pipelines before execution
-- **Per-step audit logging (MCP10)**: every inner tool dispatch writes a JSONL entry to `~/.burp-intel/_pipeline_audit/steps.jsonl` with timestamp, tool name, step index, success/failure, and output size
+**Server-Side Composition** *(inspired by [Cloudflare Code Mode](https://blog.cloudflare.com/code-mode-mcp/))*
+- `run_pipeline` executes a sequence of tool calls in one MCP round trip — N calls compressed to 1. Only the final result enters model context; intermediate results stay server-side. Max 30 steps per pipeline. Features:
+  - **Result forwarding** with JSON-path extraction: `$prev`, `$step.N`, `$prev:$.key.path`, `$step.0:$.items[*].id`
+  - **Parallel groups**: `{"parallel": [{"tool": "a"}, {"tool": "b"}]}` runs tools concurrently within a step (bounded semaphore, max 15)
+  - **Conditional steps**: `{"tool": "x", "if": "$prev contains 'error'"}` — skip/run steps based on prior results, server-side
+  - **For-each loops**: `{"for_each": "$prev:$.endpoints[*].url", "tool": "probe_endpoint", "args": {"url": "$item"}}` — iterate over arrays without N round trips
+- `batch_call` runs independent tool calls in parallel — one round trip, no chaining. Max 15 calls per batch
+- **Chain policy (MCP07)**: denylist of dangerous tool-pair sequences blocks data-exfiltration pipelines before execution
+- **Per-step audit logging (MCP10)**: every inner tool dispatch writes a JSONL entry to `~/.burp-intel/_pipeline_audit/steps.jsonl`
 - **Call-budget governor (MCP16)**: session-wide call cap (`PRAETOR_CALL_CAP`, default 3000) + per-tool rate limit (`PRAETOR_TOOL_RPM`, default 60/min) prevents runaway token burn
+- `search_tools` searches the full tool catalog (including hidden/gated tools) by keyword using BM25 scoring — returns names, descriptions, and input schemas in one call
 - `describe_tools` returns full input schemas for multiple tools in one call — batch lazy-loading for hosts that defer schema resolution
 
 **Reporting & Evidence**

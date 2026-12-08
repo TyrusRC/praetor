@@ -30,12 +30,12 @@ When tier text and per-skill text disagree, the rule number wins. Skill files re
 
 5. **Never send destructive payloads** (`DROP TABLE`, `rm -rf`, `shutdown`, `format`, `DELETE FROM`, `TRUNCATE`). Use benign detection payloads (SLEEP, math expressions, Collaborator callbacks).
 6. **Never brute-force credentials to break INTO an account.** Default/common creds (admin:admin, test:test) are fine. A large-scale dictionary / credential-stuffing attack whose goal is unauthorized account takeover is not. **Scope clarification:** this rule covers ATO-oriented credential brute force only. ID enumeration (sequential/predictable IDs, fuzzing `user_id` / `order_id` / `account_id` ranges, walking a UUIDv1 monotonic space) is **authorization testing — IDOR/BOLA**, not credential brute force, and IS in scope. A predictable ID range that yields PII or cross-app data is a HIGH-impact finding; do not collapse it under Rule 6 to save tokens. Save with `vuln_type='idor'` (or `id_enumeration`) and include "sequential"/"predictable"/"enumeration" in evidence so `assess_finding` boosts impact.
-   **6a. Auth-CONTROL testing IS in scope** — it tests the control, not the user (OWASP WSTG-ATHN). You MAY send **bounded, controlled** login attempts to confirm — or prove the ABSENCE of — **account lockout**, **login rate-limiting**, and **weak-password / password policy** (a SMALL spray of common passwords, e.g. `Password123!`, `Summer2024!`). This is testing whether the control exists, not grinding your way in. Guardrails that keep it a control test and not an abusive brute-force / DoS:
-   - **Bound the volume to what proves the control** — dozens, not thousands; STOP the moment the behaviour (lockout / rate-limit / a weak-cred hit) is observed. Respect the target's rate limits and ToS.
-   - **A lockout test locks the tested account** — run it against your OWN test account (e.g. `wiener:peter`); never lock a real user you don't own without explicit operator OK (that is a DoS on a real person).
-   - **On a weak-password hit you have CONFIRMED the finding — stop.** Do not exfiltrate or pivot into that account's data (Rules 7/8). The proof is "this account accepts a guessable password", not what's inside it.
-   - **Never fire breached / real-user credential dumps** at third-party accounts.
-   - Tools: `test_rate_limit`, `test_login_bypass`, or a bounded `concurrent_requests` / `session_request` login loop. Save as `vuln_type='auth_lockout'` / `weak_password` / `no_rate_limit` with the attempt count and observed behaviour in evidence.
+   **6a. Auth-CONTROL testing IS in scope** (OWASP WSTG-ATHN) — bounded attempts to test lockout, rate-limiting, and password policy. Guardrails:
+   - **Dozens, not thousands** — STOP once the behaviour is observed.
+   - **Own test account only** for lockout tests; never lock a real user without operator OK.
+   - **On a weak-password hit, stop.** Do not exfiltrate or pivot (Rules 7/8).
+   - **Never fire breached / real-user credential dumps.**
+   - Tools: `test_rate_limit`, `test_login_bypass`, bounded `concurrent_requests`. Save as `vuln_type='auth_lockout'` / `weak_password` / `no_rate_limit`.
 7. **Never exfiltrate real user data.** SQLi PoC = `SELECT version()` / `SELECT current_user()`, not `SELECT * FROM users`.
 8. **Never modify or delete other users' data.** Prove IDOR with READ access, not WRITE.
    **8a. Confirm dangerous state-changing actions with the operator FIRST.** Before a
@@ -66,13 +66,13 @@ When tier text and per-skill text disagree, the rule number wins. Skill files re
 12. **Save evidence BEFORE further exploitation.** Annotate + Organize the moment something is interesting (Rule 18). Targets get patched.
 13. **Verified evidence > theory.** Stack traces / parsing errors / status changes are clues, not proof. Match the per-class bar in `verify-finding.md` (e.g., XSS needs payload in executable context, not just reflection).
 13a. **A status code is not a verdict — read the response BODY.** `200 OK` is not a pass and `403`/`500` is not a fail. Before you call anything vulnerable, not-vulnerable, pass, or fail, read the response **body** and compare it against the Rule 11 baseline (body content, length delta, response hash, error strings, reflected/echoed input, auth/role markers). A `200` that returns "Invalid token", an empty result, or another user's data means the opposite of what the status line says. Whenever a request returns a body, inspect the body — never grade a probe on the status code alone.
-13b. **No verdict without sufficient evidence — in EITHER direction.** "Benign / not vulnerable" is a claim that needs proof just as much as "vulnerable" does. There are THREE outcomes, not two — `VULNERABLE`, `NOT-VULNERABLE`, and `INCONCLUSIVE` (`_verdict.inconclusive_verdict`) — and when the bar for the first two is not met the answer is the THIRD, never a coerced benign or vuln.
-   - **To call it VULNERABLE:** meet the class's evidence bar in `verify-finding.md` (replay per Rule 10a for blind/timing). Not met → not a finding yet.
-   - **To call it NOT-VULNERABLE you must first prove the test was VALID (a positive control):** show the payload actually reached and exercised the mechanism — the injection context was entered (a TRUE vs FALSE pair produced *different* bodies), the reflection/sink point was found and the input landed, the parameter actually drives the behaviour — AND then observe a real negative on the response BODY vs baseline (Rule 13a). "I sent a payload and nothing obvious happened" is NOT a valid negative: a malformed payload, the wrong injection point, or an unproven sink means you tested **nothing** → INCONCLUSIVE, not benign.
-   - **Absence of evidence is not evidence of absence.** When test-validity is unproven or the body is ambiguous, the verdict is INCONCLUSIVE: keep testing (fix the payload, prove the sink, add a variant) or escalate/ask (Rule 32a). The tuple stays OPEN (Rule 19a) — do not record it covered.
-   - **Run the disconfirmation check before ANY verdict:** "what would I observe if the opposite were true, and did I actually look for it?" Documented LLM overconfidence is that models declare "not exploitable" immediately after a *wrong* PoC — treat your own first "it's fine" / "it's vulnerable" as a hypothesis to disprove, not a conclusion.
+13b. **No verdict without sufficient evidence — in EITHER direction.** Three outcomes: `VULNERABLE`, `NOT-VULNERABLE`, `INCONCLUSIVE`. When the bar for the first two is not met, the answer is the third.
+   - **VULNERABLE:** meet the class's evidence bar in `verify-finding.md` (replay per Rule 10a for blind/timing).
+   - **NOT-VULNERABLE:** requires a positive control first — prove the payload reached and exercised the mechanism (TRUE/FALSE pair produced different bodies, reflection point confirmed, parameter drives behaviour) AND a real negative on response BODY vs baseline (Rule 13a). "Sent a payload, nothing happened" with an unproven sink = INCONCLUSIVE, not benign.
+   - **INCONCLUSIVE:** when test-validity is unproven or body is ambiguous. Tuple stays OPEN (Rule 19a). Keep testing or escalate (Rule 32a).
+   - **Disconfirmation check before ANY verdict:** "what would the opposite look like, and did I look for it?" Treat your first verdict as a hypothesis, not a conclusion.
 
-13c. **A scanner hit is a lead, not a finding — no proof-of-impact, no report.** Unverified scanner output (nuclei/nikto/wpscan/Burp active-scan/Nessus/ZAP/...) is ineligible on its own, even for an impact-inherent class where the class name would otherwise pass Q3. `assess_finding` enforces this: a scanner-sourced evidence string with no independent corroboration — no `proxy_history_index`, no `reproductions[]`, no resolved OOB interaction, no `human_verified`, no attacker-capability wording — downgrades to NEEDS MORE EVIDENCE. Replay the candidate request yourself and cite the confirming `proxy_history_index`; a scanner's verdict never substitutes for reaching the sink. Deliberate exception: `overrides=['scanner_proof:<reason>']`.
+13c. **A scanner hit is a lead, not a finding.** Unverified scanner output is ineligible on its own. `assess_finding` downgrades scanner-only evidence (no `proxy_history_index`, no `reproductions[]`, no OOB interaction, no `human_verified`) to NEEDS MORE EVIDENCE. Replay the candidate yourself and cite the confirming index. Exception: `overrides=['scanner_proof:<reason>']`.
 
 ## Reporting (14–17) — DEFAULT
 
@@ -104,8 +104,8 @@ When tier text and per-skill text disagree, the rule number wins. Skill files re
     proved a new subsequent-system impact) — then run `compute_cvss` ONCE and note why.
 15. **Never submit findings requiring absurd victim action** ("user pastes a 500-char payload into devtools"). Self-XSS, victim-side-only DoS, etc. fail this gate.
 16. **Reports are TRUE-POSITIVES-ONLY. Delete false positives, don't track them.** `generate_report` includes only `status='confirmed'` findings AND hard-deletes `likely_false_positive` entries from `.burp-intel/<domain>/findings.json` (no tombstones, no removed-FP lists, no audit trail). Tracking dead findings re-loads them every session and burns tokens forever.
-16a. **No vanity metrics in the final report.** A report is confirmed findings and their impact — never activity counts. Do NOT write "tested 22 times", "33 test cases run", "sent 500 payloads", "N endpoints scanned", coverage percentages, or request tallies. Those measure effort, not risk, and read as padding to a triager or client. Write like a professional pentest / red-team deliverable: **executive summary** (business-impact framing, risk posture — no counts) → **per-finding technical detail** (title, severity with CVSS vector, affected endpoint/parameter, description, real-world impact, reproduction steps, evidence: request/response + screenshot + PoC, remediation) → **remediation guidance**. Reproduction counts live in `evidence.reproductions[]` for internal verification (Rule 10a), never in the customer-facing report. A red-team report is the kill-chain narrative to objective, not a log of actions attempted.
-16b. **A confirmed report is FROZEN — never silently re-verdict it.** Once the operator confirms findings for a report (or says "prepare/ship the report"), call `lock_findings(domain)` to freeze those verdicts and get an evidence-attached snapshot. A locked finding's status/severity is immutable: a later re-test or re-ask records the new observation in `discrepancy_log` but does NOT change what was shipped. NEVER re-test a confirmed/locked finding and silently update its status to partial / N/A / false-positive on a casual re-ask — that is the thing that makes a shipped report stop matching the tool and destroys trust in the deliverable. If a re-test genuinely diverges, SURFACE the old-vs-new discrepancy and ASK (Rule 32a); the operator runs `unlock_finding` only if they decide to revise. And a status you are about to hand a report reader must carry its evidence inline (index + body proof, Rules 13a/13b) so it is trust-but-verify, not re-verify-one-by-one.
+16a. **No vanity metrics in the final report.** No activity counts ("tested N times", "sent N payloads", "N endpoints scanned"). Report structure: executive summary (business-impact, risk posture) → per-finding detail (title, severity/CVSS, endpoint, description, impact, repro steps, evidence, remediation) → remediation guidance. Reproduction counts stay in `evidence.reproductions[]` (Rule 10a), never customer-facing. A red-team report is the kill-chain narrative, not an action log.
+16b. **A confirmed report is FROZEN.** On "prepare/ship the report", call `lock_findings(domain)`. A locked finding's status/severity is immutable — later re-tests record in `discrepancy_log` but do NOT change what shipped. If a re-test diverges, SURFACE the discrepancy and ASK (Rule 32a); only the operator runs `unlock_finding`. Evidence must be inline (index + body proof, Rules 13a/13b).
 17. **NEVER SUBMIT list (informative-alone, see table below)** can only be reported when CHAINED with another finding for real impact (`chain_with[]`).
 
 ## Coverage Strategy (18–21) — DEFAULT
@@ -138,11 +138,10 @@ When tier text and per-skill text disagree, the rule number wins. Skill files re
     - Knowledge-driven vuln sweep → `auto_probe`
     - Fresh first-touch / fully-controlled request → `curl_request`/`send_raw_request`/`session_request`
 25. **Default to a realistic header profile when LOOKING like the real client; bare headers when TESTING the server.**
-    - Realistic mode (default — auto-applied at tool layer): `curl_request`, `curl_request`, `concurrent_requests` auto-inject a Chrome 131 browser fingerprint (User-Agent, Accept, Sec-Ch-Ua, ...) when caller doesn't supply one. If `.burp-intel/<domain>/profile.json -> realistic_headers` exists, those values (including session cookies and auth tokens captured from a real browser session) fill the rest. Caller-supplied headers / cookies / bearer always win. No manual `get_target_headers` call needed.
-    - Build a per-target profile via `build_target_header_profile(domain)` after first browser_crawl — pulls the best real-browser header set from proxy history and saves it. Once built, every fresh curl/send/concurrent automatically mimics the real client without operator intervention.
-    - Bare mode (intentional): WAF fingerprinting / pure raw-wire tests — pass `bare_headers=True` (curl_request / curl_request / concurrent_requests) to skip auto-injection entirely. `send_raw_request` is always bare by definition.
-    - Unsafe-headers mode (keep fingerprint, relax blocklist): pass `unsafe_headers=True` for HTTP request smuggling (TE.CL / CL.TE / TE.0 / CL.0), host-header injection, HTTP parameter pollution, CRLF injection. Browser fingerprint stays; profile's `Host` / `Content-Length` / `Transfer-Encoding` / `Content-Type` flow through. Caller-supplied headers always win regardless.
-    - `session_request` does NOT auto-inject — the session's stored headers are operator-owned; pass realistic headers explicitly into `create_session(headers=...)` if needed.
+    - **Realistic** (default): `curl_request`, `concurrent_requests` auto-inject Chrome fingerprint. `build_target_header_profile(domain)` after first crawl saves the profile. Caller-supplied headers always win.
+    - **Bare** (`bare_headers=True`): skip auto-injection for WAF fingerprinting / raw-wire tests. `send_raw_request` is always bare.
+    - **Unsafe-headers** (`unsafe_headers=True`): keeps fingerprint, relaxes blocklist for smuggling / host-header / HPP / CRLF. Caller headers still win.
+    - `session_request` does NOT auto-inject — pass realistic headers into `create_session(headers=...)`.
 
 ## Visibility (26) — ADVISORY
 
@@ -194,47 +193,20 @@ When tier text and per-skill text disagree, the rule number wins. Skill files re
 ## Output Economy (30) — ADVISORY
 
 30. **Every artifact must be read by someone. Write for that reader, or don't write.**
-
-   - **Canonical file first.** `findings.json`, `coverage.json`, `endpoints.json`,
-     `checkpoint.json`, `notes.md` are the stores. Before creating a file, check whether one
-     of those already holds the fact. Ad-hoc summary/scratch markdown next to canonical
-     stores is duplication that must be reconciled forever.
-   - **Never restate a store in prose.** Markdown under `findings/<fid>/` is a regenerated
-     projection of `findings.json` — it is written, never read back, never hand-edited.
-   - **Recall narrow.** Paginate and filter (`get_findings(severity_min=, summary_only=)`,
-     `load_target_intel` field selection, `summary_only=True` on the smart tools). Re-loading
-     an entire engagement to answer one question is the main avoidable token cost.
-   - **Reports carry findings and impact.** No indices, no internal paths, no counts —
-     see Rule 16a. `generate_report(audience='client')` enforces this; `audience='internal'`
-     is for your own verification pass only.
-   - **Do not narrate.** Tool output is the record. A written summary of what a tool just
-     returned is noise unless the operator asked for it.
+   - **Canonical file first.** Use `findings.json`, `coverage.json`, `endpoints.json`, `checkpoint.json`, `notes.md` — no ad-hoc duplicates.
+   - **Never restate a store in prose.** `findings/<fid>/` is a regenerated projection, never read back.
+   - **Recall narrow.** Paginate and filter (`severity_min=`, `summary_only=True`). Full-engagement dumps are the main avoidable token cost.
+   - **Reports:** findings + impact only — no indices, paths, or counts (Rule 16a). `audience='client'` enforces this.
+   - **Do not narrate.** Tool output is the record.
 
 ## Compaction Survival (31) — ADVISORY
 
-31. **Context will be compacted mid-engagement. State that lives only in the conversation is
-    state you will lose.**
-
-   The failure mode is silent: after compaction the agent re-derives task state from prose,
-   re-tests covered tuples, re-discovers endpoints, and cites indices it no longer has.
-
-   - **Checkpoint at every phase boundary**, not at session end: `write_checkpoint(domain,
-     phase=, round=, next_action=, tasks=[...], open_threads=[...])`. The next action must be
-     specific enough to execute cold — "dispatch finding-verifier on f007", not "keep testing".
-   - **Persist before you reason.** A finding, a covered tuple, or a baseline that matters
-     goes to its store the moment it exists (`save_finding`, `record_probe_outcome`,
-     `save_target_intel`), not after the analysis that used it.
-   - **Never carry a Burp index across a compaction boundary in your head.** Indices belong
-     in `evidence`, annotations, and `reproductions[]` — all of which are re-readable. An
-     index recalled from memory after compaction is the classic source of a writeup citing
-     traffic that does not exist.
-   - **On resume, read state before acting**: `load_checkpoint` + `load_target_intel(domain,
-     "all")` + `coverage_summary`. Do not re-crawl to rebuild what is already on disk.
-   - **When a re-check disagrees with stored state, or after bulk edits, run
-     `sync_workspace(domain)`** — it regenerates every derived writeup from the canonical
-     `findings.json` and surfaces the drift that needs a decision (duplicates, findings with
-     no evidence, MEDIUM+ with no impact, stale checkpoint/coverage refs). It is the single
-     place to re-align all the related files instead of hand-editing each.
+31. **Context will be compacted. State in the conversation alone will be lost.** (Full guidance in CLAUDE.md "Compaction Survival".)
+   - **Checkpoint at every phase boundary** with `write_checkpoint(domain, phase=, round=, next_action=)`. Next action must be executable cold.
+   - **Persist before you reason.** `save_finding` / `record_probe_outcome` / `save_target_intel` the moment the fact exists.
+   - **Never carry a Burp index in your head.** Indices belong in `evidence`, annotations, `reproductions[]`.
+   - **On resume:** `load_checkpoint` + `load_target_intel(domain, "all")` + `coverage_summary` before acting.
+   - **On drift:** `sync_workspace(domain)` regenerates derived files and surfaces discrepancies.
 
 ## Ambiguity (32) — ADVISORY
 
@@ -259,30 +231,10 @@ When tier text and per-skill text disagree, the rule number wins. Skill files re
 
 ## Model Escalation (33) — ADVISORY
 
-33. **Never guess strategically. When the running model is Sonnet/Haiku, escalate the "what
-   next and why" decision to Opus — never the tactical tool call itself.**
-
-   A single probe, a single extraction, a single `confirm_*` call needs no escalation — execute
-   it on whatever model is running. A decision with no specific, verifiable goal behind it does:
-   which vuln class to prioritize with no signal pointing there, whether a LOW is worth another
-   escalation cycle, which of two ambiguous readings to act on, or what to do once a class is
-   exhausted. Never resolve one of those by pattern-matching a similar-looking past case — that
-   is a blind guess wearing a decision's clothes.
-
-   - **Bottleneck triggers** (reuse the signals already defined elsewhere — don't invent new
-     ones): Rule 4's "stuck 3 rounds, pivot", Rule 29's "zero MEDIUM+ candidates", Rule 32's
-     two-reading ambiguity, or `grow-agent`'s circuit breaker about to fire.
-   - **On trigger:** gather the actual accumulated intel first — `load_target_intel(domain,
-     "all")`, `coverage_summary`, `get_findings`, the current checkpoint — then dispatch an
-     Opus advisor with that intel as the input, never a fresh blind ask. `pentest-commander` and
-     `redteam-commander` are pinned to Opus for exactly this (see their agent frontmatter); for
-     a scoped single-domain snag that doesn't warrant a full commander, dispatch a one-off
-     `Agent(model="opus")` general-purpose advisor instead.
-   - **Never auto-execute the pivot.** Surface the Opus advisor's recommended next action to the
-     user per Rule 32 before acting on it — this rule changes who decides, not who asks.
-   - This is the efficient-loop pattern: recon/intel-gathering and tactical execution stay on
-     the cheaper running model; only the strategic branch point escalates, and only when there
-     is real accumulated signal behind the question, not in place of gathering it.
+33. **Never guess strategically.** When Sonnet/Haiku, escalate strategic decisions (not tactical tool calls) to Opus. Tactical probes run on any model; "what class to prioritize next" or "is this LOW worth another cycle" does not.
+   - **Triggers:** Rule 4 stuck-3-rounds, Rule 29 zero-MEDIUM+, Rule 32 ambiguity, grow-agent circuit breaker.
+   - **On trigger:** gather intel first (`load_target_intel`, `coverage_summary`, `get_findings`, checkpoint), then dispatch Opus advisor. Use `pentest-commander`/`redteam-commander` (pinned Opus) or a one-off `Agent(model="opus")`.
+   - **Never auto-execute the pivot** — surface the recommendation per Rule 32.
 
 ## 7-Question Validation Gate (called by `assess_finding`, Rule 10b)
 
@@ -329,33 +281,9 @@ Standalone reports of these are noise. Reportable only when CHAINED for real imp
 
 ## Testing Mode Selection (28)
 
-28. **Mode is per-tool-call, not per-session.** **Confirm before assuming (R32):** at session start, if the operator has not stated the **testing mode** (black / grey / white / hybrid — and whether credentials, a second role, or an API schema exist) AND the **objective/depth** (full-coverage-with-notes across the WSTG/OWASP checklist, vs impact-first hunting for the highest-severity chain, vs a named subset), ASK once — state the options, recommend a default, then act. These decide *what gets tested*, so a silent wrong default is a wasted engagement, not a one-command re-run; do not just default to black-box + full-coverage without checking. Then determine the mindset as a default, BUT re-evaluate per call: whenever the active session has cookies / Authorization header / authenticated state, use the GREY-BOX mindset for that call regardless of session-start mode. A session that began black-box but acquired credentials mid-engagement should immediately be tested for IDOR / BFLA / business logic / authenticated-only attack surface. Locking into one mode after session start is a primary cause of missed findings. The mindsets:
+28. **Mode is per-tool-call, not per-session.** At session start, if the operator has not stated the **testing mode** (black / grey / white / hybrid) AND **objective/depth**, ASK once (R32) — a silent wrong default wastes the engagement. Re-evaluate per call: when the active session has cookies / Authorization, use GREY-BOX mindset regardless of session-start mode. Acquiring credentials mid-engagement means immediately testing IDOR / BFLA / business logic / authenticated surface.
 
-**Black box** (no internal access — URL/IP only):
-- Recon-heavy: `browser_crawl` → `discover_attack_surface` → `full_recon` → `query_crtsh` → `fetch_wayback_urls`
-- Fingerprint everything: `detect_tech_stack`, `extract_js_secrets`, `analyze_dns`
-- Enumerate: `discover_common_files`, `discover_hidden_parameters`
-- Probe blind: `auto_collaborator_test`, `auto_probe` with all categories
-- Chain low findings into impact: `chain-findings.md`
-- Mindset: assume nothing, map everything, then attack. Every response is intelligence.
-
-**Grey box** (credentials, API docs, limited source):
-- Session-first: `create_session` → `session_request` for all subsequent calls
-- Auth boundaries: `test_auth_matrix` across roles — highest ROI test
-- API-focused: `parse_api_schema`, `batch_probe`, `test_mass_assignment`
-- Business logic: `test_business_logic`, `test_race_condition`, `run_flow`
-- Authenticated scanning: `auto_probe` with session reaches hidden endpoints
-- Mindset: go deeper not wider. Authorization, business logic, and state manipulation yield critical bugs.
-
-**White box** (full source access):
-- Source-first: read controllers, routes, middleware. Find unsanitized paths.
-- Trace data flow: input → controller → service → sink. Every unsanitized path is a candidate.
-- Targeted payloads: craft based on actual code, not generic lists. `get_payloads` with specific context.
-- Coverage-driven: `save_target_intel(domain, "coverage", ...)` to track tested paths.
-- Mindset: don't discover what you can read. Go straight to dangerous functions.
-
-**Hybrid** (default for bug bounty — grey box app + black box infra):
-- Start black box: `browser_crawl` → `full_recon` → `detect_tech_stack`
-- Create accounts: `create_session` per role
-- Switch grey box: `test_auth_matrix` → `auto_probe` with session → `test_business_logic`
-- Verify and chain: `verify-finding.md`, `chain-findings.md`
+   - **Black box:** recon-heavy (`browser_crawl` → `discover_attack_surface` → `full_recon`), fingerprint, enumerate, probe blind, chain lows. Mindset: map everything, then attack.
+   - **Grey box:** session-first, `test_auth_matrix` across roles (highest ROI), API-focused, business logic. Mindset: deeper not wider — authz and state manipulation yield critical bugs.
+   - **White box:** source-first — read controllers/routes/middleware, trace input→sink, craft targeted payloads. Mindset: don't discover what you can read.
+   - **Hybrid** (default for bounty): start black box → create accounts → switch grey box → verify and chain.
