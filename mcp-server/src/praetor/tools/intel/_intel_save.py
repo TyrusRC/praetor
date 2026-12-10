@@ -26,6 +26,7 @@ def register(mcp: FastMCP):
         domain: str,
         category: str,
         data: dict,
+        summary_only: bool = False,
     ) -> str:
         """Save persistent target intelligence for a domain.
 
@@ -33,9 +34,14 @@ def register(mcp: FastMCP):
             domain: Target domain
             category: One of: profile, endpoints, coverage, findings, fingerprint, patterns
             data: Category-specific data dict to save
+            summary_only: Return a terse ack ("saved <category> for <domain>")
+                instead of the per-category count message. Response-shape only;
+                the persisted file is identical in either mode.
         """
         if category not in VALID_CATEGORIES:
             return err(f"invalid category '{category}'. Must be one of: {', '.join(VALID_CATEGORIES)}")
+
+        _terse = lambda: f"saved {category} for {domain}"  # noqa: E731 — tiny helper
 
         dir_path = _ensure_dir(domain)
         try:
@@ -66,6 +72,8 @@ def register(mcp: FastMCP):
             existing["patterns"] = patterns_list
             existing["last_modified"] = now
             await write_json_atomic(file_path, existing)
+            if summary_only:
+                return _terse()
             return f"Saved pattern(s) for {domain} ({len(patterns_list)} total patterns)"
 
         if category == "findings":
@@ -88,6 +96,8 @@ def register(mcp: FastMCP):
             existing["findings"] = findings_list
             existing["last_modified"] = now
             await write_json_atomic(file_path, existing)
+            if summary_only:
+                return _terse()
             return f"Saved {len(new_findings)} finding(s) for {domain} ({len(findings_list)} total)"
 
         if category == "coverage":
@@ -110,11 +120,15 @@ def register(mcp: FastMCP):
             existing["knowledge_version"] = _knowledge_version()
             existing["last_modified"] = now
             await write_json_atomic(file_path, existing)
+            if summary_only:
+                return _terse()
             return f"Coverage updated for {domain}: {len(entries)} entries (knowledge v{existing['knowledge_version']})"
 
         # profile, endpoints, fingerprint: simple overwrite
         data["last_modified"] = now
         await write_json_atomic(file_path, data)
+        if summary_only:
+            return _terse()
         return f"Saved {category} for {domain}"
 
     @mcp.tool()

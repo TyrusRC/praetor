@@ -72,7 +72,8 @@ class RunVigilAutoNetworkCheckTest(unittest.IsolatedAsyncioTestCase):
              patch("praetor.tools.recon.scanning.vuln_scan._g1._run_cmd",
                    return_value=(self.fake_report, "", 0)):
             out = await self.run_vigil("https://example.com")
-        self.assertNotIn("Network/TLS pivot", out)
+        self.assertIsInstance(out, dict)
+        self.assertNotIn("network_pivot", out)
 
     async def test_enabled_appends_pivot_section(self):
         with patch("praetor.tools.recon.scanning.vuln_scan._g1._check_tool", return_value=True), \
@@ -82,9 +83,11 @@ class RunVigilAutoNetworkCheckTest(unittest.IsolatedAsyncioTestCase):
                    "n_hosts": 1, "n_ports": 2, "parsed": {}, "http_targets": []}), \
              patch("praetor.tools.recon_pd._impl.run_tlsx", return_value="tlsx: TLS 1.3, no issues"):
             out = await self.run_vigil("https://example.com", auto_network_check=True)
-        self.assertIn("Network/TLS pivot: example.com", out)
-        self.assertIn("tlsx: TLS 1.3", out)
-        self.assertIn("XSS", out)  # the original web-scan result is still present
+        self.assertIsInstance(out, dict)
+        self.assertIn("network_pivot", out)
+        self.assertIn("tlsx: TLS 1.3", out["network_pivot"])
+        titles = [f.get("title") for f in out.get("findings", [])]
+        self.assertIn("XSS", titles)
 
 
 if __name__ == "__main__":

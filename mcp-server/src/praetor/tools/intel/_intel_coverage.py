@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 
 from mcp.server.fastmcp import FastMCP
 
+from praetor.tools._envelope import apply_fields, compact, paginate
 from praetor.tools.workspace import ensure_workspace
 from ._internals import (
     VALID_CATEGORIES,
@@ -23,7 +24,11 @@ def register(mcp: FastMCP):
     async def coverage_summary(
         domain: str,
         vuln_classes: str = "",
-    ) -> str:
+        limit: int = 25,
+        offset: int = 0,
+        summary_only: bool = False,
+        fields: list[str] | None = None,
+    ) -> str | dict:
         """Coverage gap dashboard — "N endpoints untested for SQLi" breakdown.
 
         Cross-references endpoints.json (discovered URLs+params) against
@@ -42,14 +47,17 @@ def register(mcp: FastMCP):
         coverage_path = dir_path / "coverage.json"
 
         if not endpoints_path.exists():
-            return (
-                f"No endpoints recorded for {domain}. "
-                "Run discover_attack_surface or full_recon first."
-            )
+            msg = (f"No endpoints recorded for {domain}. "
+                   "Run discover_attack_surface or full_recon first.")
+            if summary_only or fields:
+                return {"error": msg}
+            return msg
 
         try:
             endpoints_data = json.loads(endpoints_path.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, OSError) as e:
+            if summary_only or fields:
+                return {"error": f"endpoints.json unreadable: {e}"}
             return f"endpoints.json unreadable: {e}"
 
         endpoints = endpoints_data.get("endpoints", []) or []
@@ -119,12 +127,44 @@ def register(mcp: FastMCP):
         if follow_up_count:
             lines.append(f"  ⚠ {follow_up_count} tuple(s) need follow-up (blocked/inconclusive)")
 
-        lines.append("")
-        lines.append("Per-class untested counts:")
+        per_class: list[dict] = []
         for cls in classes:
             untested = sum(1 for key in tuples if cls not in tested.get(key, set()))
             pct = (1 - untested / total_tuples) * 100 if total_tuples else 0
-            lines.append(f"  {cls:20} {untested:4} untested  ({pct:5.1f}% covered)")
+            per_class.append({
+                "class": cls,
+                "untested": untested,
+                "coverage_pct": round(pct, 1),
+            })
+
+        if summary_only or fields:
+            page, off, next_off = paginate(per_class, limit=limit, offset=offset)
+            out: dict = {
+                "domain": domain,
+                "total_tuples": total_tuples,
+                "tuples_with_test": len(tested),
+                "outcomes": by_outcome,
+                "returned": len(page),
+                "offset": off,
+            }
+            if kv_recorded is not None:
+                out["knowledge_version_recorded"] = kv_recorded
+                out["knowledge_version_current"] = _knowledge_version()
+            if next_off is not None:
+                out["next_offset"] = next_off
+            if not summary_only:
+                out["per_class"] = (
+                    [apply_fields(e, fields) for e in page] if fields else page
+                )
+            return compact(out)
+
+        lines.append("")
+        lines.append("Per-class untested counts:")
+        for entry in per_class:
+            lines.append(
+                f"  {entry['class']:20} {entry['untested']:4} untested  "
+                f"({entry['coverage_pct']:5.1f}% covered)"
+            )
 
         return "\n".join(lines)
 
