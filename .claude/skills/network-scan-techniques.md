@@ -110,7 +110,7 @@ A status is not a verdict (Rule 13a/13b). For every scan:
 
 - Every `run_nmap` records a `run_id` in the operator log (network-lane evidence — not a Burp `proxy_history_index`) and merges open ports into `network.json`.
 - HTTP(S) services are auto-bridged: the result lists `http://` / `https://` URLs → `configure_scope(keep_in_scope=[...])` → `browser_crawl` / `auto_probe` to pivot to the web lane.
-- Network-lane findings cite the operator-log `run_id`; forward with `sync_to_ghostwriter`.
+- Network-lane findings cite the operator-log `run_id`; review with `serve_dashboard(domain)` (operator-log tail + attack graph).
 
 ## Related
 

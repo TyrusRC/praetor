@@ -1,9 +1,9 @@
 """WAF 40x-bypass tools.
 
 In-process probe (`probe_40x_bypass`) — runs canonical header / path /
-method tricks through Burp without external binaries. CLI wrappers
-(`run_nomore403`, `run_byp4xx`) shell out when those binaries are
-present for broader coverage.
+method tricks through Burp without external binaries. CLI wrapper
+(`run_nomore403`) shells out when the binary is present for broader
+coverage.
 """
 
 from __future__ import annotations
@@ -238,22 +238,3 @@ def register(mcp: FastMCP) -> None:
             return f"nomore403 failed [rc={rc}]: {err[:300]}"
         return f"# nomore403 — {url}\n\n{out.strip()[:5000]}"
 
-    @mcp.tool()
-    async def run_byp4xx(url: str, timeout: int = 300) -> str:
-        """Wrap byp4xx — alternate 40x-bypass scanner.
-
-        Args:
-            url: target URL.
-            timeout: seconds.
-        """
-        if not _check_tool("byp4xx"):
-            return (
-                "Error: byp4xx not installed.\n"
-                "Install: go install -v github.com/lobuhi/byp4xx@latest"
-            )
-        out, err, rc = await _run_cmd(
-            ["byp4xx", url], timeout=timeout, bypass_proxy=False,
-        )
-        if rc != 0 and not out:
-            return f"byp4xx failed [rc={rc}]: {err[:300]}"
-        return f"# byp4xx — {url}\n\n{out.strip()[:5000]}"

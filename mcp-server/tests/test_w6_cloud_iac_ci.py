@@ -50,7 +50,7 @@ def _call(module, tool_name, *args, **kwargs):
 class W6RegistrationTest(unittest.TestCase):
 
     def test_cloud_audit_tools(self):
-        for t in ("run_prowler", "run_scout_suite", "run_cloudsploit", "run_pacu"):
+        for t in ("run_scout_suite", "run_pacu"):
             self.assertIn(t, _registered(cloud_audit))
 
     def test_iac_scan_tools(self):
@@ -82,20 +82,10 @@ class W6RegistrationTest(unittest.TestCase):
 
 class W6InstallHintTest(unittest.TestCase):
 
-    def test_prowler_hint(self):
-        with mock.patch.object(cloud_audit, "_check_tool", return_value=False):
-            out = _call(cloud_audit, "run_prowler")
-        self.assertIn("prowler not installed", out)
-
     def test_scout_hint(self):
         with mock.patch.object(cloud_audit, "_check_tool", return_value=False):
             out = _call(cloud_audit, "run_scout_suite")
         self.assertIn("scout not installed", out)
-
-    def test_cloudsploit_hint(self):
-        with mock.patch.object(cloud_audit, "_check_tool", return_value=False):
-            out = _call(cloud_audit, "run_cloudsploit")
-        self.assertIn("cloudsploit not installed", out)
 
     def test_pacu_hint(self):
         with mock.patch.object(cloud_audit, "_check_tool", return_value=False):

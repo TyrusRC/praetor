@@ -92,7 +92,7 @@ In-conversation user instructions override this per turn.
                         web lane      -> praetor-burp-ext (Java, REST 127.0.0.1:8111) -> Burp (Montoya)
 Claude Code -> praetor-mcp (stdio) ->
                         network lane  -> nmap / impacket / netexec / ... (bypass Burp; operator log + loot)
-                        both lanes    -> Ghostwriter (GraphQL) reporting/oplog hub (optional)
+                        both lanes    -> .burp-intel/<domain>/ workspace + serve_dashboard (localhost view)
 ```
 
 - `burp-extension/` — Java 21, Maven, Montoya API, zero external runtime deps. Artifact `praetor-burp-ext`, package `com.praetor`.
@@ -100,7 +100,7 @@ Claude Code -> praetor-mcp (stdio) ->
 - **Finding a tool** — `list_tier1_tools()`, `pick_tool(task)`, or `skill.json`. Tool counts are deliberately untracked here: they go stale in a week and cost tokens every session.
 - **Two lanes, one evidence model.** Web-lane findings cite a Burp `proxy_history_index`; network-lane actions bypass Burp and cite an operator-log id. Web tools (vigil/ffuf/sqlmap) and network tools (nmap/netexec/impacket) are both core — nothing is optional.
 - **Web hunt loop** — `load_target_intel -> discover_attack_surface -> auto_probe`.
-- **Network lane** (`tools/network`, `tools/redteam`) — `run_network_recon` (discover → service enum → leads → auto-loot → web-lane bridge); `run_network_tool` (sanctioned impacket/netexec/...); `crack_hashes` + credential store (capture → crack → reuse). Non-HTTP wire protocols (DB / Redis / MQTT / Modbus / DNP3 / gRPC / custom binary) go through **burp-expedition** (`tcp_*` tools — TCP/UDP/SOCKS5 proxy with per-protocol dissectors, intercept, match-replace, replay/fuzz; needs the extension loaded on `:18112`); see `.claude/skills/non-http-protocol-testing.md`. Evidence: `tools/redteam/_oplog` (ATT&CK-tagged operator log + loot chain-of-custody) or the expedition connection/message id, forwarded to Ghostwriter via `sync_to_ghostwriter`. HARD safety (Rules 5-9) refuses destructive/brute args; scope is engagement-mode-aware.
+- **Network lane** (`tools/network`, `tools/redteam`) — `run_network_recon` (discover → service enum → leads → auto-loot → web-lane bridge); `run_network_tool` (sanctioned impacket/netexec/...); `crack_hashes` + credential store (capture → crack → reuse). Non-HTTP wire protocols (DB / Redis / MQTT / Modbus / DNP3 / gRPC / custom binary) go through **burp-expedition** (`tcp_*` tools — TCP/UDP/SOCKS5 proxy with per-protocol dissectors, intercept, match-replace, replay/fuzz; needs the extension loaded on `:18112`); see `.claude/skills/non-http-protocol-testing.md`. Evidence: `tools/redteam/_oplog` (ATT&CK-tagged operator log + loot chain-of-custody) or the expedition connection/message id, persisted under `.burp-intel/<domain>/`. HARD safety (Rules 5-9) refuses destructive/brute args; scope is engagement-mode-aware.
 - **Assessment tools** return a `VerdictResult`; use `verdict_from_tally(hits)` (`tools/testing/_verdict.py`, guide `.claude/skills/verdict-tools.md`).
 - **Knowledge base** — JSON under `.../knowledge/`, index `_INDEX.md`. New probe classes merge into an existing parent file; a new sibling needs a justification that no parent fits.
 - **Browsers (two lanes, pick by task; both route through Burp)** — CloakBrowser
@@ -236,13 +236,15 @@ The tool produces artifacts an operator has to read. Volume is a cost, not a del
   counts. `audience='internal'` keeps them. Platform submissions always strip them: a
   triager cannot resolve an index into someone else's Burp session. Rule 16a bans activity
   counts in either direction.
-- **Reporting + human collaboration hub (core, Ghostwriter-free).** `engagement_graph(format='html')`
+- **Reporting + human collaboration hub (core, Ghostwriter removed).** `engagement_graph(format='html')`
   is the core deliverable the human reads — findings, operator log, assets, kill-chain graph,
-  report, in one self-contained page. It is also the collaboration surface: the human triages
-  findings in the page and exports `reports/<domain>-review.json`; ingest it with
-  `import_engagement_review(domain)`, which appends a `collab` entry per finding + notes. A
-  requested status change is SURFACED, never auto-applied (Rule 16b). Ghostwriter stays the
-  optional advanced hub for multi-operator full-flow.
+  report, in one self-contained page. `serve_dashboard(domain)` opens a lightweight localhost
+  (127.0.0.1) HTTP view over `.burp-intel/<domain>/` that refreshes every 10s and links back
+  to the engagement graph — the Ghostwriter sync hub is no longer wired. It is also the
+  collaboration surface: the human triages findings in the page and exports
+  `reports/<domain>-review.json`; ingest it with `import_engagement_review(domain)`, which
+  appends a `collab` entry per finding + notes. A requested status change is SURFACED, never
+  auto-applied (Rule 16b).
 - **Never state what was not captured.** Report sections render only from stored fields;
   a missing one prints an explicit NOT SUPPLIED marker. Fill it by re-running the PoC, not
   by writing what the result probably was.

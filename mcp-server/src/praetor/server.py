@@ -15,7 +15,7 @@ from praetor.tools import (
     shadow_repeater, easm, recon_pd, waf_bypass,
     sca, llm_redteam, k8s_audit, vulnwalker, httpql,
     cloud_audit, iac_scan, ci_audit, visual_easm,
-    source_aware, mantis_audit, benchmark, mobile, cua_probe, sast_handoff, pyexploit,
+    source_aware, mantis_audit, mobile, cua_probe, sast_handoff, pyexploit,
     http3_probe, h2_probe, local_llm, mcptox, expedition,
     web_llm_sweep, grpc_probe, saml_xsw_probe, dns_rebind_probe,
     postmessage_probe, csp_analyzer, sse_probe, scan_llm_infra,
@@ -254,19 +254,18 @@ bucket_urls.register(mcp)      # bucket_urls_by_vuln_class — gf-pattern URL cl
 shadow_repeater.register(mcp)  # shadow_repeater — silent mutation pass on a captured request; reports anomalies vs baseline
 easm.register(mcp)             # recorded_login + findings_diff + format_pr_comment + easm_monitor_loop
 recon_pd.register(mcp)         # PD suite: dnsx/tlsx/asnmap/uncover/cloudlist/notify/vulnx/cdncheck/alterx + graphw00f (naabu moved behind run_groma)
-waf_bypass.register(mcp)       # probe_40x_bypass (in-process header/path/method tricks) + nomore403 + byp4xx wrappers
+waf_bypass.register(mcp)       # probe_40x_bypass (in-process header/path/method tricks) + nomore403 wrapper
 sca.register(mcp)              # osv-scanner / trivy / grype — SCA + container + IaC
 llm_redteam.register(mcp)      # garak / pyrit / mcp-scan — LLM endpoint + MCP server attack surface
 k8s_audit.register(mcp)        # kubescape / kube-hunter — posture + active K8s recon
 vulnwalker.register(mcp)       # vulnwalker_audit — AST call-chain walker (Python) with taint-source matching
 httpql.register(mcp)           # query_history_dsl — small HTTPQL-style DSL over Burp proxy history
-cloud_audit.register(mcp)      # prowler / scout_suite / cloudsploit — multi-cloud config posture
+cloud_audit.register(mcp)      # scout_suite — multi-cloud config posture
 iac_scan.register(mcp)         # checkov / tfsec / terrascan / hadolint — IaC + Dockerfile policy
 ci_audit.register(mcp)         # poutine / octoscan — GitHub Actions / GitLab CI injection + pwn-request
 visual_easm.register(mcp)      # visual_easm_diff — gowitness screenshot + hash delta vs prior run
 fuzzing.register(mcp)          # fuzz_upload (structure-aware mutation-upload) + assess_cve_exploitability (exploitable-here verdict); fuzz lane, benign-PoC, DoS-gated
 source_aware.register(mcp)     # xvulnhuntr / vulnhuntr — LLM-chain SAST input→sink (white-box mode)
-benchmark.register(mcp)        # run_autopenbench / run_caibench — publishable AI-pentest benchmarks (W7)
 mobile.register(mcp)  # mobile lane — device control (adb/idb/frida) + payload corpus
 expedition.register(mcp)  # burp-expedition lane — non-HTTP TCP/UDP proxy (:8112): listeners/history/repeater/match-replace
 cua_probe.register(mcp)        # probe_cua_injection_surface — detects CUA-hijack vectors (W22-b)

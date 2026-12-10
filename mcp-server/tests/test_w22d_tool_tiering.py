@@ -60,10 +60,6 @@ class PickToolRoutingW22Test(unittest.IsolatedAsyncioTestCase):
         self.assertIn("auto_probe", out)
         self.assertIn("edge_worker_ssrf", out)
 
-    async def test_routes_xbow_query(self):
-        out = await pick_tool_impl("run xbow benchmark XBEN-001")
-        self.assertIn("run_xbow_bench", out)
-
     async def test_routes_msf_query(self):
         out = await pick_tool_impl("metasploit module for log4shell")
         self.assertIn("msf_search", out)

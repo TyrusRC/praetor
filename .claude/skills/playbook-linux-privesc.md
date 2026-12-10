@@ -158,7 +158,7 @@ A compromised automation control node is often the fastest path to root across *
 - Every meaningful action → `record_redteam_action(domain, tool=..., command=..., description=..., target=<host>)`. ATT&CK auto-tags (SUID→T1548.001, sudo→T1548.003, cron→T1053.003, cred hunt→T1552.001, docker/lxd→T1611).
 - Captured hash / key / cred blob → `record_loot(domain, loot_type, value, source_host=...)` (chain-of-custody, sha256, redacted shape), then `crack_hashes` → `record_credential`.
 - Reuse the cred everywhere (host + the network lane): `list_credentials(domain)` feeds `run_network_recon(target, creds="DOM/user:pass")` for lateral movement.
-- Forward the kill chain to the reporting hub: `sync_to_ghostwriter(domain)` (operator-log timeline + findings).
+- Review the kill chain: `serve_dashboard(domain)` (operator-log tail + Cytoscape attack graph at `/graph`).
 
 ## Tools
 

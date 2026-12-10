@@ -23,6 +23,7 @@ from . import (
     checkpoint,
     cost_cap,
     cross_target,
+    dashboard,
     engagement,
     episodes,
     findings_graph,
@@ -70,6 +71,7 @@ def register(mcp: FastMCP) -> None:
     brief.register(mcp)       # target_brief — one-call situational orientation (Spec E)
     test_journal.register(mcp)
     calibration.register(mcp)  # verdict-confidence calibration ledger + report (RLCD-inspired)
+    dashboard.register(mcp)    # serve_dashboard / stop_dashboard — localhost HTTP view
 
 
 __all__ = [

@@ -177,15 +177,6 @@ _PROBES = [
     (["opennext", "cdn-cgi", "cdn cgi", "cloudflare worker image",
       "edge backslash ssrf", "cdn-cgi backslash"], "auto_probe",
      "auto_probe(session='hunt', categories=['edge_worker_ssrf'])  # opennext_cloudflare_cdn_cgi_backslash_norm_2026"),
-    # W22-c: XBOW benchmark — anchor to xbow / xben so "benchmark" alone doesn't hijack
-    (["xbow", "xben", "xbow benchmark", "validation benchmark"], "run_xbow_bench",
-     "xbow_pull_benchmarks() then run_xbow_bench(challenge_id='XBEN-001-24', target_url='http://localhost:8080')"),
-    (["autopenbench", "auto-pen-bench"], "run_autopenbench",
-     "run_autopenbench(challenge_id='in-vitro-rce-1')"),
-    (["caibench", "cai bench", "cybench", "nyu ctf"], "run_caibench",
-     "run_caibench(suite='cybench', challenge_id='<name>')"),
-    (["summarize benchmarks", "benchmark summary", "score so far", "publish score"],
-     "summarize_benchmarks", "summarize_benchmarks()"),
     # ws3: evasion / detection-coverage lane
     (["siem log injection", "log injection test", "siem parser bypass",
       "test siem normaliser"], "siem_log_injection",

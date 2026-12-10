@@ -7,7 +7,7 @@ ALWAYS_ASK_TOOLS = {
     "run_network_tool", "run_network_recon", "run_nmap", "ingest_bloodhound",
     "crack_hashes",
     # cloud
-    "run_prowler", "run_scout_suite", "run_cloudsploit", "run_pacu",
+    "run_scout_suite", "run_pacu",
     # exploit
     "msf_search", "msf_check", "msf_exploit", "msfrpc_module_execute",
     # expensive active scan
@@ -23,7 +23,7 @@ IMPACT_WEIGHT = {
     "run_sqlmap": 90, "test_ssti": 90, "run_commix": 88, "run_dalfox": 70,
     "run_wpscan": 60, "run_vigil": 60, "crack_jwt_secret": 50,
     "auto_probe": 40, "scan_url": 80, "run_network_tool": 85,
-    "run_prowler": 80, "run_scout_suite": 75, "run_azurehound": 82,
+    "run_scout_suite": 75, "run_azurehound": 82,
 }
 
 # Known web-tech signals that warrant a deep engine scan (vigil auto-detects the
@@ -108,9 +108,9 @@ ROUTING_TABLE = [
      "fire": lambda s: [{"tool": "run_network_tool",
                          "args": {"tool": "netexec", "target": s.get("target", "")}}]},
     {"id": "cloud_creds", "policy": "ask",
-     "rationale": "cloud creds -> prowler/scoutsuite (CLOUD: approve)",
+     "rationale": "cloud creds -> scoutsuite (CLOUD: approve)",
      "when": lambda s: [x for x in s if x["type"] == "creds" and x["value"] == "cloud"],
-     "fire": lambda s: [{"tool": "run_prowler", "args": {}}]},
+     "fire": lambda s: [{"tool": "run_scout_suite", "args": {}}]},
     {"id": "azure_ad_creds", "policy": "ask",
      "rationale": "Azure AD creds -> azurehound collection for BloodHound (RED-TEAM: approve)",
      "when": lambda s: [x for x in s if x["type"] == "creds" and x["value"] == "azure_ad"],

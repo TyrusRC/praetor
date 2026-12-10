@@ -22,7 +22,7 @@ step, route the new signals and act on the plan.
    on strong signals — nuclei/sqlmap-safe/dalfox/wpscan/commix-detect, plus the
    `auto_probe` OWASP/WSTG baseline sweep).
 4. For EACH action in `plan.ask`, PAUSE and request approval before firing
-   (red-team/AD: netexec, bloodhound; cloud: prowler/scoutsuite/pacu; exploit:
+   (red-team/AD: netexec, bloodhound; cloud: scoutsuite/pacu; exploit:
    msf_*; expensive: scan_url; any state-changing write).
 5. Ignore `plan.dropped` — those are HARD-denylisted (Rules 5-9).
 6. Record fired actions to coverage/notes so they are not re-fired.

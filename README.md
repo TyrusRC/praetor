@@ -129,7 +129,7 @@ LLM client <- stdio MCP -> server ─┤─ non-HTTP lane ─> burp-expedition e
 
 **Additional Lanes**
 - **Mobile:** Frida + adb dynamic testing, APK decompile, deep-link and WebView abuse. Full MASTG via [centurion](https://github.com/TyrusRC/centurion)
-- **Cloud:** config-posture audit (prowler, ScoutSuite, CloudSploit), active collectors (pacu, azurehound, gcp_scanner), anonymous public-bucket enumeration, IaC scanning, container/K8s security
+- **Cloud:** config-posture audit (ScoutSuite), active collectors (pacu, azurehound, gcp_scanner), anonymous public-bucket enumeration, IaC scanning, container/K8s security
 - **LLM/MCP:** prompt injection, tool poisoning, system-prompt leakage, OWASP LLM/AI Top 10, LLM fingerprinting (model/provider identification via behavioral probes), LLM tool-abuse testing (function call injection, excessive agency, tool parameter injection). Inspired by [Anticells Red MCP](https://github.com/nicholasgcoles/anticells-red-mcp) template catalogs. **MCP Top 10 checklist** (19 test cases covering MCP01–MCP30: tool access control, input validation, description injection, rug pull, chain policy, audit logging, rate limits, schema drift) available via `/checklist mcp_top10`
 - **Network protocol checklist**: 32 test cases across 13 protocols (SMB, LDAP, Kerberos, MSSQL, WinRM, RDP, SSH, FTP, SNMP, NFS, SMTP, VNC, WMI) mapped to Praetor tools, available via `/checklist network_protocols`
 - **Fuzzing:** structure-aware file upload fuzzing, AFL integration, crash triage, TCP/UDP protocol fuzzing via expedition
@@ -230,7 +230,7 @@ configure_scope → run_vigil (automated DAST) → browser_crawl → auto_probe 
 ### Network lane
 
 ```
-run_groma (full port scan + CVE) → run_network_recon (service enum) → crack_hashes → run_network_tool (lateral) → sync_to_ghostwriter
+run_groma (full port scan + CVE) → run_network_recon (service enum) → crack_hashes → run_network_tool (lateral) → serve_dashboard
 ```
 
 ### Non-HTTP protocols

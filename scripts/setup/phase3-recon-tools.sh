@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Phase 3: core web/network/mobile recon+attack tool install, + optional Ghostwriter/BloodHound CE.
+# Phase 3: core web/network/mobile recon+attack tool install.
 # Sourced by ../../setup.sh in order — do not run this file directly, it has
 # no shebang-level set -e/colors/has() of its own; those come from lib.sh.
 
@@ -306,11 +306,12 @@ install_pd_tool "chaos"     "go install -v github.com/projectdiscovery/chaos-cli
 install_pd_tool "graphw00f" "uv tool install graphw00f"
 install_pd_tool "dnsgen"    "uv tool install dnsgen"
 
-# ── 40x / 403 bypass (run_nomore403 / run_byp4xx) ──
+# ── 40x / 403 bypass (run_nomore403; byp4xx dropped — upstream broken) ──
+# nomore403 covers the 40x bypass surface; byp4xx was removed because its upstream
+# source has a duplicate `verbose` declaration that fails the Go build.
 echo ""
 info "40x access-control bypass tools..."
 install_gh_binary "nomore403" "devploit/nomore403" "$NOMORE403_TAG" "nomore403_${OS}_${ARCH}"
-install_pd_tool "byp4xx"    "go install -v github.com/lobuhi/byp4xx@latest"
 
 # ── SCA / containers / SBOM (run_osv_scanner / run_trivy / run_grype / run_syft / run_cosign_verify) ──
 echo ""
@@ -365,20 +366,13 @@ else
     install_gh_binary "kdigger" "quarkslab/kdigger" "$KDIGGER_TAG" "kdigger-${OS}-${ARCH}"
 fi
 
-# ── Cloud posture (run_prowler / run_scout_suite / run_cloudsploit / run_pacu) ──
+# ── Cloud posture (run_scout_suite / run_pacu) ──
+# prowler + cloudsploit dropped: prowler's pip install is upstream-broken, and
+# cloudsploit requires a global npm install we do not ship by default.
 echo ""
 info "Cloud posture tools..."
-install_pd_tool "prowler"   "uv tool install prowler"
 install_pd_tool "scout"     "uv tool install scoutsuite"
 install_pd_tool "pacu"      "uv tool install pacu"
-if has cloudsploit; then
-    ok "cloudsploit already installed"
-elif has npm; then
-    info "Installing cloudsploit (npm)..."
-    npm i -g cloudsploit 2>&1 | tail -1 || warn "cloudsploit install failed — install manually: npm i -g cloudsploit"
-else
-    warn "cloudsploit not installed — needs npm: npm i -g cloudsploit"
-fi
 
 # ── IaC / CI (run_checkov / run_tfsec / run_terrascan / run_hadolint / run_poutine / run_octoscan) ──
 echo ""
@@ -575,39 +569,7 @@ if grep -qiE 'microsoft|wsl' /proc/version 2>/dev/null; then
     pkg_install usbip || warn "usbip client not installed — apt install usbip (linux-tools) for passthrough"
 fi
 
-# ════════════════════════════════════════════════════════════════════
-# Ghostwriter (optional reporting/oplog hub) — auto-setup
-# ════════════════════════════════════════════════════════════════════
-echo ""
-if ask_optional "Ghostwriter reporting/oplog hub (heavy Docker install, GBs, binds :443)" PRAETOR_SKIP_GHOSTWRITER; then
-    if has docker && docker info >/dev/null 2>&1; then
-        info "Ghostwriter (central reporting/oplog hub) — running auto-setup..."
-        # Non-fatal: a Ghostwriter hiccup must not abort the rest of setup.
-        "$SCRIPT_DIR/setup-ghostwriter.sh" || warn "Ghostwriter auto-setup did not finish — run ./setup-ghostwriter.sh manually."
-    else
-        warn "Docker not available — skipping Ghostwriter. Install Docker, then run ./setup-ghostwriter.sh"
-    fi
-fi
-
-# ════════════════════════════════════════════════════════════════════
-# BloodHound CE (optional AD attack-path graph — Neo4j/Postgres, Docker)
-# ════════════════════════════════════════════════════════════════════
-# ingest_bloodhound / sync_bloodhound_to_ghostwriter work WITHOUT this: they
-# parse a SharpHound/bloodhound-python collection file directly and forward
-# edges to the operator log + Ghostwriter. BloodHound CE itself is the
-# visual graph UI (Cypher queries, "shortest path to Domain Admins") — the
-# kali.org 'bloodhound' package is BloodHound CE, not legacy BloodHound; its
-# apt install is Kali-only, so this script uses the official cross-platform
-# Docker Compose quickstart instead. Not installed by this script's own
-# verification — no Docker available in the environment this was written
-# in, so setup-bloodhound.sh is syntax-checked only, not run end-to-end.
-echo ""
-if ask_optional "BloodHound CE attack-path graph UI (heavy Docker install, GBs)" PRAETOR_SKIP_BLOODHOUND; then
-    if has docker && docker info >/dev/null 2>&1; then
-        info "BloodHound CE — running auto-setup..."
-        "$SCRIPT_DIR/setup-bloodhound.sh" || warn "BloodHound CE auto-setup did not finish — run ./setup-bloodhound.sh manually."
-    else
-        warn "Docker not available — skipping BloodHound CE. Install Docker, then run ./setup-bloodhound.sh"
-    fi
-fi
+# BloodHound CE UI (Docker, Neo4j/Postgres) is no longer installed by this
+# script. The CLI path stays supported: bloodhound-python above collects the
+# graph and `ingest_bloodhound` parses it into the operator log directly.
 

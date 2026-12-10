@@ -99,6 +99,8 @@ fi
 # `./setup.sh --update` to re-pull every adapter and pick up a newer model.
 # To retrain from custom data: cd ../haruspex && uv run python -m haruspex.train \
 #   --train data/security_train.jsonl --out runs/web --epochs 5
+echo ""
+echo "────── Optional components (press Enter to skip) ──────"
 if ! ask_optional "Haruspex decision model (optional verdict enrichment, ~150MB adapter downloads)" PRAETOR_SKIP_HARUSPEX; then
     info "Praetor runs fine without it — _decision.py falls back to deterministic ordering."
 else
