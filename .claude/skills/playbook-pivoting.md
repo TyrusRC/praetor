@@ -111,7 +111,7 @@ Trade-offs: very low bandwidth, high latency, and **loud on DNS logs** (long TXT
 - Tunnel setup + every routed action → `record_redteam_action(domain, tool=..., command=..., description="pivot via <foothold> into <subnet>", target=<internal-host>)`. `ligolo-ng` and `chisel` auto-tag T1090 (Proxy) in the oplog map; annotate the deeper hops in `description=` so the kill chain reads cleanly.
 - Internal hosts/services discovered through the pivot → `save_target_intel` / `get_network_inventory`; hashes/creds captured on the far side → `record_loot` + `record_credential`, then reuse via `list_credentials` → `run_network_recon(<internal-host>, creds=...)`.
 - Checkpoint the route map (which subnet ↔ which session/port) with `write_checkpoint` — a tunnel that lives only in your terminal is lost on compaction (Rule 31).
-- Forward the kill chain: `sync_to_ghostwriter(domain)`.
+- Review the kill chain: `serve_dashboard(domain)` (operator-log tail + attack graph).
 
 ## Tools
 

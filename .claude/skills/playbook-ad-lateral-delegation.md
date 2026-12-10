@@ -7,7 +7,7 @@ stop_condition: A DA/enterprise-admin equivalent is reached (DCSync of krbtgt, o
 
 # AD Lateral Movement + Delegation Playbook
 
-Load when: you hold domain creds or a Windows foothold and want to move laterally / escalate to DA. Burp-blind — record every step with `record_redteam_action`, loot with `record_loot`, forward with `sync_to_ghostwriter`. Cite operator-log ids.
+Load when: you hold domain creds or a Windows foothold and want to move laterally / escalate to DA. Burp-blind — record every step with `record_redteam_action`, loot with `record_loot`, review the kill chain via `serve_dashboard`. Cite operator-log ids.
 
 ## SMART MOVE — first three actions
 
@@ -16,7 +16,7 @@ Load when: you hold domain creds or a Windows foothold and want to move laterall
    sudo ntpdate <dc-ip>            # or: sudo rdate -n <dc-ip>
    nxc ldap <dc-ip> -u <user> -p '<pass>' --bloodhound -c All --dns-server <dc-ip>
    ```
-2. **Ingest the graph into Praetor** — `sync_bloodhound_to_ghostwriter(domain, "<bh.zip>")`. The parser flags the crown-jewel edges this playbook chains: **trusts** (cross-forest), **delegation** (unconstrained/constrained), **DCSync**, **AD CS ESC**, and **dangerous ACLs**. Work them worst-first.
+2. **Ingest the graph into Praetor** — `ingest_bloodhound(domain, "<bh.zip>")`. The parser flags the crown-jewel edges this playbook chains: **trusts** (cross-forest), **delegation** (unconstrained/constrained), **DCSync**, **AD CS ESC**, and **dangerous ACLs**. Work them worst-first. Visualise them via `serve_dashboard(domain)` → `/graph` (Cytoscape attack graph, BH-style color conventions).
 3. **Enumerate the services that carry lateral paths** — `run_network_recon(<dc-ip>, creds="DOM/user:pass")` routes SMB/LDAP/**MSSQL**/Kerberos. Watch for leads: `mssql_link`, `unconstrained_deleg`, `domain_trust`.
 
 ## §1 MSSQL lateral movement (linked servers + impersonation)
@@ -196,7 +196,7 @@ When you land as a low-priv service account (<sql-svc>) on a member/DC:
 
 - Coercion / ticket / DCSync step → `record_redteam_action(domain, tool=..., command=..., target=<host>)`. ATT&CK auto-tags: unconstrained/S4U→T1558, coercion→T1187 (Forced Authentication), MSSQL link→T1210, trust→T1482, SID-history→T1134.005.
 - Hashes / tickets → `record_loot(domain, "ntlm_hash"|"kerberos_ticket", ...)`. Reuse via `list_credentials` → `run_network_recon(<next-host>, creds=...)`.
-- Forward the kill chain: `sync_bloodhound_to_ghostwriter(domain, <bh.zip>)` (attack-path edges) + `sync_to_ghostwriter(domain)` (operator-log timeline + findings).
+- Review the kill chain: `ingest_bloodhound(domain, <bh.zip>)` (attack-path edges on the operator log) + `serve_dashboard(domain)` (operator-log tail, findings worst-first, Cytoscape attack graph at `/graph`).
 
 ## Tools
 

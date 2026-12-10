@@ -47,7 +47,7 @@ action so the kill chain is reconstructable:
 - `record_loot(...)` for captured credentials/hashes/tokens (chain-of-custody).
 - Feed captured creds into the credential store (`record_credential`) so the AD
   lane (`run_network_tool netexec`, bloodhound) and `crack_hashes` can reuse them.
-- Forward to Ghostwriter via `sync_to_ghostwriter` for the narrative report.
+- Review the kill chain via `serve_dashboard(domain)` (operator-log tail + attack graph).
 
 ## Safety (HARD)
 

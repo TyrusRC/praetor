@@ -13,7 +13,7 @@ You own the **cloud** lane across AWS / Azure / GCP + Kubernetes. A scanner hit 
 
 ## FIRST-MOVE PLAYBOOK
 ```
-1. Posture: run_prowler / run_scout_suite / run_cloudsploit (aws/azure/gcp).
+1. Posture: run_scout_suite (aws/azure/gcp).
    IaC (if source): run_checkov / run_tfsec / run_terrascan.
 2. Active AWS: run_pacu(modules=['iam__privesc_scan','s3__bucket_finder',...])
    — read-only enum is allowed; the denylist only blocks backdoor/delete/exec.

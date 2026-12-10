@@ -58,6 +58,38 @@ class ServeDashboardTest(unittest.IsolatedAsyncioTestCase):
                         body = resp.read().decode("utf-8")
                     self.assertIn("demo.example.com", body)
                     self.assertIn("SQLi", body)
+                    self.assertIn("/graph", body)
+
+                    graph_url = res["url"] + "graph"
+                    with urllib.request.urlopen(graph_url, timeout=5) as resp:
+                        self.assertEqual(resp.status, 200)
+                        gbody = resp.read().decode("utf-8")
+                    self.assertIn("cytoscape", gbody.lower())
+                    self.assertIn("graph-container", gbody)
+
+                    with urllib.request.urlopen(res["url"] + "graph/data.json",
+                                                timeout=5) as resp:
+                        self.assertEqual(resp.status, 200)
+                        payload = json.loads(resp.read().decode("utf-8"))
+                    self.assertIn("nodes", payload)
+                    self.assertIn("edges", payload)
+                    ids = {n["data"]["id"] for n in payload["nodes"]}
+                    self.assertIn("finding:f001", ids)
+                    self.assertIn("endpoint:https://demo.example.com/x", ids)
+
+                    with urllib.request.urlopen(res["url"] + "health",
+                                                timeout=5) as resp:
+                        self.assertEqual(resp.status, 200)
+                        health = json.loads(resp.read().decode("utf-8"))
+                    self.assertTrue(health["ok"])
+                    self.assertEqual(health["domain"], "demo.example.com")
+                    self.assertEqual(health["port"], port)
+
+                    with urllib.request.urlopen(res["url"] + "findings.json",
+                                                timeout=5) as resp:
+                        self.assertEqual(resp.status, 200)
+                        raw = json.loads(resp.read().decode("utf-8"))
+                    self.assertEqual(raw["findings"][0]["id"], "f001")
                 finally:
                     stop = await stub.tools["stop_dashboard"]("demo.example.com")
                     self.assertEqual(stop["status"], "stopped")

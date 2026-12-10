@@ -142,7 +142,7 @@ Local SAM + SYSTEM hive dump (local-account hashes → PtH / offline crack):
 - Every meaningful action → `record_redteam_action(domain, tool=..., command=..., description=..., target=<host>)`. Auto-ATT&CK tags fire for the tools in the oplog map — `winpeas` (T1082), `secretsdump` (T1003 OS Credential Dumping), `dpapi` (T1555), `runascs` (T1134.002 Create Process with Token), `certutil`/`bitsadmin` staging (T1105). For **on-host** escalations the oplog does not auto-tag (Potato, `sc config`, fodhelper, MSI abuse run on the target, not via `run_network_tool`) — name the technique in `description=` so the report and Navigator layer carry it: Potato → T1134.001/002 (token impersonation), service abuse → T1543.003/T1574.011, AlwaysInstallElevated → T1548.002, UAC bypass → T1548.002, task/autorun → T1053.005/T1547.001, SAM dump → T1003.002.
 - Captured hash / DPAPI blob / cred → `record_loot(domain, loot_type, value, source_host=...)` (chain-of-custody, sha256, redacted shape), then `crack_hashes` / offline `impacket-dpapi` → `record_credential`.
 - Reuse the cred everywhere (host + network lane): `list_credentials(domain)` feeds `run_network_recon(target, creds="DOM/user:pass")` and the AD lateral playbook.
-- Forward the kill chain: `sync_to_ghostwriter(domain)` (operator-log timeline + findings).
+- Review the kill chain: `serve_dashboard(domain)` (operator-log tail + Cytoscape attack graph at `/graph`).
 
 ## Tools
 
