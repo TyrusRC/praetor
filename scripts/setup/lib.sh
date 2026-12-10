@@ -47,9 +47,8 @@ info "Detected platform: $PLATFORM"
 has() { command -v "$1" &>/dev/null; }
 
 # ── Interactive opt-in for heavy, non-core add-ons ──────────────────
-# Haruspex (~150MB model download), Ghostwriter, and BloodHound CE (both
-# multi-GB Docker stacks) are optional add-ons, not the core pentest
-# toolset — everything else setup.sh installs is on by default. Ask when a
+# Haruspex (~150MB model download) is an optional add-on, not the core
+# pentest toolset — everything else setup.sh installs is on by default. Ask when a
 # human is at the keyboard; stay CI-safe otherwise: an explicit env var
 # always wins with no prompt (1 = skip, 0 = install non-interactively), and
 # a non-interactive run (no TTY — curl|bash, cron, CI) defaults to

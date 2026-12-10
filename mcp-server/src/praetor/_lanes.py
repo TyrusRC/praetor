@@ -38,7 +38,7 @@ from __future__ import annotations
 # ---- lanes -----------------------------------------------------------------
 
 CORE = "core"
-LANES = ("web", "recon_ext", "scanners", "network", "msf", "llm", "mobile", "bench", "fuzz")
+LANES = ("web", "recon_ext", "scanners", "network", "msf", "llm", "mobile", "fuzz")
 ALL_LANES = frozenset(LANES)
 
 # package (fn.__module__ split('.')[2]) -> lane. Packages not listed are CORE.
@@ -87,8 +87,6 @@ _PACKAGE_LANE = {
     "claude_code_hook_scanner": "llm", "cua_probe": "llm",
     # mobile device lane
     "mobile": "mobile",
-    # AI-pentest eval harnesses (rarely used in a live engagement)
-    "benchmark": "bench",
     # file-fuzzing + CVE-exploitability lane (heavy/loud — bounded, DoS-gated)
     "fuzzing": "fuzz",
 }
@@ -103,8 +101,6 @@ _TOOL_LANE = {
     "msfrpc_module_check": "msf", "msfrpc_module_execute": "msf",
     "msfrpc_module_info": "msf", "msfrpc_module_search": "msf",
     "msfrpc_version": "msf", "probe_mcp_server_attacks": "llm",
-    # redteam pkg: the Ghostwriter reporting hub is core, not network
-    "ghostwriter_status": CORE, "sync_to_ghostwriter": CORE,
     # recon pkg: tool-availability diagnostic is core
     "check_recon_tools": CORE,
     # analysis pkg is web, but this one is a source SAST scanner — group it with

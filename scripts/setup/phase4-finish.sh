@@ -220,7 +220,6 @@ check grype
 check syft
 check garak
 check snyk-agent-scan
-check prowler
 check checkov
 check kubescape
 echo "  (run ./doctor.sh for the full per-tool inventory)"

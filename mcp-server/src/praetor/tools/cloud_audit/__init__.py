@@ -1,7 +1,7 @@
 """Multi-cloud audit tool pack, split by responsibility:
 
 - recon   — anonymous, read-only cloud recon (public bucket / blob enumeration).
-- posture — read-only config-posture audit CLIs (prowler, ScoutSuite, CloudSploit).
+- posture — read-only config-posture audit CLI (ScoutSuite).
 - active  — credentialed / post-exploit collectors (azurehound, pacu, gcp_scanner).
 
 `register(mcp)` wires all three. `_check_tool`, `_run_cmd` and `_hint` live here as
@@ -28,5 +28,5 @@ from praetor.tools.cloud_audit import active, posture, recon  # noqa: E402
 
 def register(mcp: FastMCP) -> None:
     recon.register(mcp)      # enum_public_buckets — anonymous bucket/blob recon
-    posture.register(mcp)    # prowler / scout_suite / cloudsploit — config posture
+    posture.register(mcp)    # scout_suite — config posture
     active.register(mcp)     # azurehound / pacu / gcp_scanner — credentialed collectors

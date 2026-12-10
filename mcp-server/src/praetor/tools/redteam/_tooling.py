@@ -86,7 +86,7 @@ REDTEAM_TOOLS: dict[str, dict] = {
         "tier": "C", "routes_burp": False,
         "purpose": "AD attack-path graph. Collect with bloodhound-python / SharpHound.",
         "install": {"kali": "sudo apt install bloodhound", "other": "pipx install bloodhound-ce; SharpHound.exe on host"},
-        "note": "LDAP collection is Burp-blind. Ingest graph + query shortest-path-to-DA. Praetor: ingest_bloodhound / sync_bloodhound_to_ghostwriter parse ACL/DCSync/ESC/trust/delegation edges. Kerberos-only domains: collect with `-k` + a krb5.conf. rusthound-ce is a faster Rust collector.",
+        "note": "LDAP collection is Burp-blind. Ingest graph + query shortest-path-to-DA. Praetor: ingest_bloodhound parses ACL/DCSync/ESC/trust/delegation edges into the operator log. Kerberos-only domains: collect with `-k` + a krb5.conf. rusthound-ce is a faster Rust collector.",
     },
     "rusthound-ce": {
         "tier": "C", "routes_burp": False,

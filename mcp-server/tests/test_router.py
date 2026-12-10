@@ -5,7 +5,7 @@ from praetor.tools.router import _rules
 
 class TestRules(unittest.TestCase):
     def test_always_ask_covers_redteam_cloud_exploit(self):
-        for t in ("run_network_tool", "run_prowler", "run_scout_suite",
+        for t in ("run_network_tool", "run_scout_suite",
                   "run_pacu", "msf_exploit", "scan_url"):
             self.assertIn(t, _rules.ALWAYS_ASK_TOOLS)
 
@@ -51,7 +51,7 @@ class TestEngine(unittest.TestCase):
                              self._sig(type="creds", value="cloud")])
         ask_tools = [a["tool"] for a in out["ask"]]
         self.assertIn("run_network_tool", ask_tools)
-        self.assertIn("run_prowler", ask_tools)
+        self.assertIn("run_scout_suite", ask_tools)
         self.assertNotIn("run_network_tool", [a["tool"] for a in out["auto"]])
 
     def test_hard_denylisted_arg_dropped(self):

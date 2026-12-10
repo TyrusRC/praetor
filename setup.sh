@@ -19,7 +19,7 @@
 #   scripts/setup/lib.sh                 shared helpers + preflight
 #   scripts/setup/phase1-dependencies.sh Java/Maven/Python/uv/Go
 #   scripts/setup/phase2-build.sh        build extension + expedition + MCP server
-#   scripts/setup/phase3-recon-tools.sh  web/network/mobile tool install (+ optional Ghostwriter/BloodHound CE)
+#   scripts/setup/phase3-recon-tools.sh  web/network/mobile tool install
 #   scripts/setup/phase4-finish.sh       .mcp.json + settings.local.json + summary
 
 set -euo pipefail

@@ -17,9 +17,8 @@ class LaneClassificationTest(unittest.TestCase):
         self.assertEqual(_lanes.tool_lane("confirm_sqli", "praetor.tools.exploit.x"), "web")
         self.assertEqual(_lanes.tool_lane("msf_exploit", "praetor.tools.exploit.x"), "msf")
         self.assertEqual(_lanes.tool_lane("probe_mcp_server_attacks", "praetor.tools.exploit.x"), "llm")
-        # redteam pkg is network, but the Ghostwriter hub is core.
+        # redteam pkg is network.
         self.assertEqual(_lanes.tool_lane("record_loot", "praetor.tools.redteam.x"), "network")
-        self.assertEqual(_lanes.tool_lane("sync_to_ghostwriter", "praetor.tools.redteam.x"), "core")
 
     def test_package_default(self):
         self.assertEqual(_lanes.tool_lane("run_nmap", "praetor.tools.network._x"), "network")
