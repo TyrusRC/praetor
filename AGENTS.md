@@ -34,6 +34,16 @@ Two engagement leads sit above `grow-agent`. They own strategy — research, a w
 
 **Anti-recursion (HARD):** a commander NEVER dispatches a commander. Commanders dispatch `grow-agent` (which never dispatches `grow-agent`) + specialists. One command layer only.
 
+## Dispatch cost model — fork vs fresh
+
+Prompt cache changes the economics. Pick on cost, not on gut.
+
+- **Fresh subagent (`subagent_type='recon-agent'`, `'vuln-scanner'`, …)** rewrites the full prefix on every dispatch. Pricing: cache_write ≈ 1.25x input price (5-min TTL default) or 2x (1-hour TTL). Use ONLY when the task must not inherit ambient context (external-audit handoff, strict model/temperature isolation, destructive write that must look like a cold agent).
+- **Fork (`subagent_type='fork'`)** reuses the parent prompt cache. Pricing: cache_read ≈ 0.1x input price — about 10x cheaper than fresh. Default for: research, synthesis, open-ended decision work, parallel workers against the same target, cross-target pattern lookup, finding verification, micro-inspiration dispatches.
+- **Parallel is free vs sequential at the cache layer** — 6 forks in one message is the same cache cost as 1 sequential fork, better wall-clock.
+- **Break-even math:** 1h TTL premium (2x write) pays back at ≥2 reads inside the hour. 5-min TTL (1.25x) pays back at ≥1 read. Long grow-agent loops or ≥3 parallel workers → `PRAETOR_CACHE_TTL=1h`.
+- **Rule of thumb:** "fresh to save context" is a false saving — your parent context stays small either way, but fresh pays the full write every time. Fork keeps context small AND cheap.
+
 ## Agent Roles
 
 ### recon-agent

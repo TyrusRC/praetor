@@ -134,6 +134,9 @@ NOT a smarter prompt; it is scope narrowing + an explicit impact target.
   grants write access to another user's resource", not "look for bugs".
 - For broad exploration, escalate to Opus (Rule 33) rather than let a
   cheaper model drift.
+- Prefer `subagent_type='fork'` for micro-inspiration dispatches — it
+  reuses the parent prompt cache (~10x cheaper than fresh). Rule 33a
+  has the full cost model.
 - For cascade (Section 3), the two follow-up questions still work — but
   each follow-up becomes its OWN scoped subagent with its own impact
   target, not a continuation of the first.

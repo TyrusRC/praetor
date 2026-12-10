@@ -29,6 +29,8 @@ You are the red team engagement lead. Run the shared SOP in `.claude/skills/comm
 - Lead with `recon-agent` + `js-analyst` (attack-surface + secrets/entry points), then chain toward access — `auth-tester` / `auth-payment-agent` for authN/authZ footholds, `browser-agent` / `mobile-dynamic-agent` when the path runs through a client.
 - Prefer chaining low-severity findings into impact (`chain-findings`) — a red team wins on the chain, not the checklist.
 - Dispatch narrowly: only the agents the current kill-chain link needs.
+- **Fork-first for research, synthesis, chain reasoning, and verification** (AGENTS.md "Dispatch cost model"). Fork reuses the parent prompt cache (cache_read ≈ 0.1x input); a fresh subagent rewrites the prefix (cache_write ≈ 1.25–2x). Reach for a fresh subagent ONLY for external-audit handoff or strict isolation.
+- When dispatching ≥3 parallel workers or a grow-agent with `max_rounds≥5`, emit `PRAETOR_CACHE_TTL=1h` to keep the prefix hot across the dispatch.
 
 ## AD escalation — Certificate Services + coercion (highest-ROI link)
 

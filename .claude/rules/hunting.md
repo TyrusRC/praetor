@@ -234,10 +234,19 @@ When tier text and per-skill text disagree, the rule number wins. Skill files re
 
 ## Model Escalation (33) — ADVISORY
 
-33. **Never guess strategically.** When Sonnet/Haiku, escalate strategic decisions (not tactical tool calls) to Opus. Tactical probes run on any model; "what class to prioritize next" or "is this LOW worth another cycle" does not.
+33. **Never guess strategically.** When running the `standard` or `fast` tier (Claude Sonnet/Haiku; non-Claude equivalents), escalate strategic decisions — not tactical tool calls — to a `strategic` tier model. Tactical probes run on any tier; "what class to prioritize next" or "is this LOW worth another cycle" does not.
+   - **Strategic tier is model-family and date agnostic.** Pick by CAPABILITY, not by name. Strategic tier = the host's current top reasoning/thinking configuration, whatever the vendor calls it this quarter: largest-context + highest reasoning_effort + extended thinking enabled, or the equivalent control knob on the host's API. On Claude the pin is Opus (`model: opus` in the commander frontmatter). On another host, the operator maps "strategic" to whatever that host's top reasoning model is RIGHT NOW — never a hardcoded name, never a frozen vendor list. `list_agents()` returns the tier tag (`strategic`/`standard`/`fast`) per role for exactly this reason: a host picks its own current best, and the rule survives model churn without edits.
    - **Triggers:** Rule 4 stuck-3-rounds, Rule 29 zero-MEDIUM+, Rule 32 ambiguity, grow-agent circuit breaker.
-   - **On trigger:** gather intel first (`load_target_intel`, `coverage_summary`, `get_findings`, checkpoint), then dispatch Opus advisor. Use `pentest-commander`/`redteam-commander` (pinned Opus) or a one-off `Agent(model="opus")`.
+   - **On trigger:** gather intel first (`load_target_intel`, `coverage_summary`, `get_findings`, checkpoint), then dispatch the strategic-tier advisor. On Claude: `pentest-commander` / `redteam-commander` (pinned Opus) or a one-off `Agent(model="opus")`. On another host: the same commander role, resolved to the host's current strategic-tier configuration.
+   - **Single-model host:** everything already runs on one tier — the escalation becomes a no-op, but the triggers still fire (gather intel, surface the ambiguity).
    - **Never auto-execute the pivot** — surface the recommendation per Rule 32.
+
+33a. **Fork vs fresh subagent — cost-driven default.** Prompt cache makes fresh and fork cost non-equivalent. Fresh writes the full prefix (cache_write ≈ 1.25x input price for 5-min TTL, 2x for 1h). Fork reuses the parent prompt cache (cache_read ≈ 0.1x input price, ~10x cheaper). Pick on this basis, not on gut.
+   - **Fork (`subagent_type='fork'`) when the task:** reads parent state (findings, checkpoint, operator log), synthesises across what is already in context, runs open-ended research/decision work, or dispatches parallel workers against the same target.
+   - **Fresh non-fork when the task:** must not inherit ambient context (external-audit report handoff, publish to shared infra), runs a strict isolated model/temperature, or a destructive write that must look like a cold agent to a reviewer.
+   - **Parallel ≥ sequential at the same cache cost** — 6 parallel forks is the same cache cost as 1 sequential, better wall-clock.
+   - **Never pick fresh "to save context"** — fresh is MORE expensive, not less: it rewrites the prefix, cache_read beats cache_write by ~10x. The only "context saving" fresh offers is that YOUR context stays small; the dollar bill is still higher. Fork keeps context small AND cheap.
+   - **Break-even math:** 1h TTL cache-write premium (2x) pays back at ≥2 reads inside the hour; 5-min TTL (1.25x) pays back at ≥1 read. Long grow-agent loops → set `PRAETOR_CACHE_TTL=1h`.
 
 ## 7-Question Validation Gate (called by `assess_finding`, Rule 10b)
 
