@@ -52,9 +52,10 @@ class ProfileResolutionTest(unittest.TestCase):
 
     def test_bad_tokens_ignored_then_fallback(self):
         self.assertEqual(_lanes.resolve_lanes("web,bogus"), {"web"})
-        # all-invalid -> default profile (all)
-        self.assertEqual(_lanes.resolve_lanes("bogus,nope"), set(_lanes.ALL_LANES))
-        self.assertEqual(_lanes.resolve_lanes(""), set(_lanes.ALL_LANES))
+        # all-invalid or empty -> default profile (lean = web + recon_ext)
+        default = set(_lanes.PROFILES[_lanes.DEFAULT_PROFILE])
+        self.assertEqual(_lanes.resolve_lanes("bogus,nope"), default)
+        self.assertEqual(_lanes.resolve_lanes(""), default)
 
 
 class ApplyProfileTest(unittest.TestCase):
@@ -174,20 +175,34 @@ class LaneControlDispatcherTest(unittest.TestCase):
 class RealRegistryGuardTest(unittest.TestCase):
     """Against the live server: no phantom overrides, and default `all` keeps all."""
 
-    def test_no_phantom_overrides_and_default_keeps_all(self):
-        from praetor.server import mcp  # imported with default profile `all`
-        names = {t.name for t in asyncio.run(mcp.list_tools())}
-        phantom = [n for n in _lanes._TOOL_LANE if n not in names]
+    def test_no_phantom_overrides_and_default_keeps_lean(self):
+        from praetor.server import mcp
+        # server.py auto-pins "all" under unittest so every test sees every tool
+        # (serverpy sys.argv auto-detect). Force "lean" here to verify the
+        # shipping default, snapshot HIDDEN, then restore the full manifest so
+        # later tests still see every tool.
+        _lanes.apply_profile(mcp, "lean")
+        try:
+            names = {t.name for t in asyncio.run(mcp.list_tools())}
+            hidden_snapshot = set(_lanes.HIDDEN)
+        finally:
+            for lane in list(_lanes.ALL_LANES):
+                _lanes.promote_lane(mcp, lane)
+        # phantom overrides must be in the registry OR gated (still exist).
+        all_known = names | hidden_snapshot
+        phantom = [n for n in _lanes._TOOL_LANE if n not in all_known]
         self.assertEqual(phantom, [], f"overrides for non-existent tools: {phantom}")
-        # default is `all` -> every optional lane present, plus core control tool.
-        # (Assert against the live registry, not the mutable LAST_APPLIED global,
-        # which other tests in this file legitimately overwrite.)
+        # Core control tools stay advertised.
         self.assertIn("get_profile", names)
         self.assertIn("run_tool", names)      # non-blocking dispatcher (core)
         self.assertIn("use_lane", names)      # core
         self.assertIn("save_finding", names)  # core
-        self.assertIn("run_nmap", names)      # network lane
-        self.assertIn("mobile_devices", names)  # mobile lane
+        # Default `lean` gates network/mobile OUT of the manifest but keeps
+        # them reachable via run_tool.
+        self.assertNotIn("run_nmap", names)
+        self.assertIn("run_nmap", hidden_snapshot)
+        self.assertNotIn("mobile_devices", names)
+        self.assertIn("mobile_devices", hidden_snapshot)
 
 
 if __name__ == "__main__":

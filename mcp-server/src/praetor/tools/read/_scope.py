@@ -4,37 +4,71 @@ from mcp.server.fastmcp import FastMCP
 
 from praetor import client
 from praetor.tools._errors import err
+from praetor.tools._envelope import apply_fields, compact, paginate
 
 
 def register(mcp: FastMCP):
 
     @mcp.tool()
-    async def get_sitemap(url_prefix: str = "", limit: int = 30) -> str:
+    async def get_sitemap(
+        url_prefix: str = "",
+        limit: int = 25,
+        offset: int = 0,
+        summary_only: bool = False,
+        fields: list[str] | None = None,
+    ) -> str | dict:
         """Get Burp's site map showing all discovered URLs/endpoints.
 
         Args:
             url_prefix: Filter by URL prefix
-            limit: Max entries to return (default 30 — pass higher explicitly when you need more)
+            limit: Max entries to return per page (default 25)
+            offset: Pagination offset
+            summary_only: Return counts/metadata only (no `items` body)
+            fields: Allowlist per item (e.g. ['method','url','status_code'])
         """
-        params = {"limit": limit}
+        params = {"limit": max(int(limit or 0), 1) * 4 if offset else int(limit or 25)}
+        # Server-side pagination unknown; fetch a window and paginate client-side.
+        params = {"limit": 1000}
         if url_prefix:
             params["prefix"] = url_prefix
 
         data = await client.get("/api/sitemap", params=params)
         if "error" in data:
+            if summary_only or fields:
+                return {"error": data["error"]}
             return err(data['error'])
 
-        items = data.get("items", [])
-        if not items:
-            return "Sitemap is empty. Browse the target in Burp first."
+        items = data.get("items", []) or []
+        total = len(items)
+        page, off, next_off = paginate(items, limit=limit, offset=offset)
 
-        lines = [f"Sitemap ({data.get('total_returned', 0)} entries):"]
+        if summary_only or fields:
+            projected = [apply_fields(it, fields) for it in page] if fields else page
+            out: dict = {
+                "total": total,
+                "returned": len(page),
+                "offset": off,
+            }
+            if next_off is not None:
+                out["next_offset"] = next_off
+            if not summary_only:
+                out["items"] = projected
+            return compact(out)
+
+        if not page:
+            if total == 0:
+                return "Sitemap is empty. Browse the target in Burp first."
+            return f"Sitemap page empty at offset={off} (total={total})."
+
+        lines = [f"Sitemap ({total} entries, showing {len(page)} from offset {off}):"]
         lines.append(f"{'METHOD':<8} {'STATUS':<7} {'SIZE':<8} URL")
         lines.append("-" * 80)
-        for item in items:
+        for item in page:
             status = item.get("status_code", "-")
             size = item.get("response_length", 0)
             lines.append(f"{item['method']:<8} {status:<7} {size:<8} {item['url']}")
+        if next_off is not None:
+            lines.append(f"\n(next_offset={next_off})")
 
         return "\n".join(lines)
 

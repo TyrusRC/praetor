@@ -10,9 +10,9 @@
 Praetor is an MCP server that turns Claude Code (or any MCP client) into an agentic pentester and red-teamer. Two co-equal lanes share one evidence model, one save-finding pipeline, and one operator log:
 
 - **Web lane** — Burp Suite as the execution engine. Knowledge-driven probe engine, native vuln-class orchestrators, an exploit confirm→escalate pipeline, browser automation, and [vigil](https://github.com/TyrusRC/vigil) as the default DAST scanner. Every request routes through Burp.
-- **Network lane** — nmap, impacket, netexec, responder, BloodHound, certipy, and offline cracking. MITRE ATT&CK–tagged operator log with loot chain-of-custody.
+- **Network lane** — nmap, impacket, netexec, responder, bloodhound-python (CLI-only; ingested via `ingest_bloodhound`), certipy, and offline cracking. MITRE ATT&CK–tagged operator log with loot chain-of-custody.
 
-Supporter lanes (mobile, cloud, LLM/MCP security) plug into the same model. Both lanes forward into [Ghostwriter](https://github.com/GhostManager/Ghostwriter) as an optional reporting hub.
+Supporter lanes (mobile, cloud, LLM/MCP security) plug into the same model. Evidence lands in `.burp-intel/<domain>/` and is read back through `serve_dashboard(domain='<target>')` (live HTTP view) or `engagement_graph(format='html')` (static export).
 
 ## Quick Start
 
@@ -24,13 +24,22 @@ git clone https://github.com/TyrusRC/praetor.git && cd praetor
 
 Load `target/praetor-burp-ext-*.jar` in Burp (*Extensions → Add → Java*), reload your MCP client, and run `check_pro_features()` to confirm the link.
 
+Start a run and view evidence live:
+
+```
+serve_dashboard(domain='<target>')   # http://127.0.0.1:9090/graph — Cytoscape attack graph
+engagement_graph(format='html')       # static HTML snapshot for handoff / archive
+```
+
+Discover tools: `list_tier1_tools()`, `pick_tool(task)`, or the [`skill.json`](skill.json) manifest. The tool set evolves per release; no hard-count is kept here because it would go stale within a week.
+
 ## Architecture
 
 ```
                                     ┌─ web lane ──────> Java Burp extension (127.0.0.1:8111)
 LLM client <- stdio MCP -> server ─┤─ non-HTTP lane ─> burp-expedition extension (:18112)
                                     └─ network lane ──> nmap / impacket / netexec / ...
-                        all lanes ─> Ghostwriter (optional) · Haruspex decision engine (optional)
+                        all lanes ─> .burp-intel/<domain>/ · serve_dashboard (:9090/graph) · Haruspex (optional)
 ```
 
 - **Web lane:** REST API on `:8111`, HTTP tunneled through Burp's proxy (`:8080`). Every probe appears in Proxy history with a Logger index.
@@ -73,7 +82,7 @@ LLM client <- stdio MCP -> server ─┤─ non-HTTP lane ─> burp-expedition e
 - Default scan pipeline: groma (full port range + CVE checks) → nmap (NSE/OS fingerprint only) → auto-loot → web-lane bridge
 - Auto-bridge: groma discovers non-HTTP services → expedition listeners auto-created for Redis, MySQL, PostgreSQL, MongoDB, MQTT, Memcached
 - Protocol probes: `probe_redis_unauth`, `probe_mysql_unauth`, `probe_mongodb_unauth`, `probe_mqtt_unauth`, `probe_memcached_unauth` — test auth on discovered services
-- Sanctioned runner for impacket, netexec, responder, BloodHound, certipy, kerbrute, evil-winrm, dnscat2
+- Sanctioned runner for impacket, netexec, responder, bloodhound-python (CLI-only; `ingest_bloodhound` merges the JSON into the operator log), certipy, kerbrute, evil-winrm, dnscat2
 - Named host-hardening checks over that same sanctioned runner: `check_linux_hardening` (PAM, auditd, package-manager policy — 29 checks via `netexec ssh -x`) and `check_windows_hardening` (LSA protection, Credential Guard, WDigest, cached logons, AppLocker, PowerShell logging, AlwaysInstallElevated, UAC — 9 checks via `netexec smb -x reg query`)
 - **Pass-the-hash**: automatic NT hash sourcing from loot store — `run_network_recon(auto_pth=True)` pulls dumped hashes and runs `-H` variants for SMB, LDAP, MSSQL, WinRM, RDP, WMI
 - **Protocol-aware outcome parsing**: nxc `Pwn3d!` output is classified by protocol — SMB local admin, WinRM code exec, MSSQL sysadmin, RDP admin, SSH root — each with specific next-step guidance
@@ -81,7 +90,7 @@ LLM client <- stdio MCP -> server ─┤─ non-HTTP lane ─> burp-expedition e
 - **Jitter/throttle**: `run_network_recon(jitter='1-3')` appends `--jitter` to all nxc commands
 - **Module introspection**: `nxc_module_options(protocol, module)` queries `nxc -M <mod> --options` to discover module parameters before use
 - Credential capture → offline crack → store → reuse loop
-- BloodHound/certipy ingestion into ATT&CK-tagged operator log
+- bloodhound-python / certipy JSON ingestion (`ingest_bloodhound`) into the ATT&CK-tagged operator log
 - Non-HTTP protocol testing via burp-expedition: relay, intercept, fuzz, repeat, search, annotate, session export for TCP/UDP services
 
 **Browser & Recon**
@@ -308,15 +317,14 @@ All optional. The core hunt loop runs with no keys.
 | `PRAETOR_LLM_PROVIDER` | — | LLM for analysis tools (openai/anthropic/ollama/gemini/deepseek/...) |
 | `PRAETOR_LLM_API_KEY` | — | LLM key (or use provider-native vars) |
 | `PRAETOR_DECISION_PROVIDER` | auto | Decision engine: jev / llm / off |
-| `GHOSTWRITER_URL` | — | Ghostwriter base URL (optional) |
-| `PRAETOR_PROFILE` | all | Tool lanes to advertise (web/network/mobile/cloud/core/codex) |
+| `PRAETOR_PROFILE` | lean | Tool lanes to advertise (lean = web + recon_ext; others auto-promote via `run_tool` / `use_lane`). Named profiles: lean / web / recon / bugbounty / network / mobile / llm / cloud / scanners / msf / all / core / codex |
 | `PRAETOR_TOOL_RAG` | off | BM25-based tool filtering — projects 300+ tools to top-k most relevant per intent (set `1` to enable) |
 | `PRAETOR_TOOL_RAG_TOPK` | 20 | Number of non-core tools to keep visible when Tool RAG is enabled (5–200) |
 | `PRAETOR_EVASION` | light | Request evasion profile: off / light / moderate / full — randomizes traffic patterns to avoid blue-team fingerprinting |
 | `PRAETOR_CALL_CAP` | 3000 | Session-wide tool call cap (MCP16 budget governor) |
 | `PRAETOR_TOOL_RPM` | 60 | Per-tool calls-per-minute rate limit (MCP16) |
 
-Full list with OSINT keys, Ghostwriter auth, and CI options in `.env.example`.
+Full list with OSINT keys and CI options in `.env.example`.
 
 ### Decision engine
 

@@ -4,6 +4,7 @@ from mcp.server.fastmcp import FastMCP
 
 from praetor import client
 from praetor.tools._errors import err
+from praetor.tools._envelope import apply_fields, compact, paginate
 from praetor.processing.formatters import format_proxy_table, format_findings
 from ._helpers import _format_raw_findings, _slice_request_detail
 from ._noise import is_noise
@@ -162,9 +163,12 @@ def register(mcp: FastMCP):
         severity: str = "",
         confidence: str = "",
         host: str = "",
-        limit: int = 20,
+        limit: int = 25,
+        offset: int = 0,
         actionable_only: bool = True,
-    ) -> str:
+        summary_only: bool = False,
+        fields: list[str] | None = None,
+    ) -> str | dict:
         """Get scanner/audit findings from Burp Suite Professional with noise filtering.
 
         Args:
@@ -173,10 +177,13 @@ def register(mcp: FastMCP):
             host: Substring-match the finding's base URL (e.g. the current
                 target's hostname) to isolate one target's issues — Burp's
                 findings are project-wide and mix every host you've scanned.
-            limit: Max findings to return (default 20 — pass higher when iterating)
+            limit: Max findings per page (default 25)
+            offset: Pagination offset
             actionable_only: Filter out noise/informational findings (default True). Set False to see everything.
+            summary_only: Return counts/metadata only
+            fields: Per-finding allowlist (e.g. ['name','severity','confidence','url'])
         """
-        params = {"limit": limit}
+        params = {"limit": 500}
         if severity:
             params["severity"] = severity
         if confidence:
@@ -186,7 +193,24 @@ def register(mcp: FastMCP):
 
         data = await client.get("/api/scanner/findings", params=params)
         if "error" in data:
+            if summary_only or fields:
+                return {"error": data["error"]}
             return err(data['error'])
+
+        if summary_only or fields:
+            items = data.get("findings") or data.get("items") or []
+            total = len(items)
+            page, off, next_off = paginate(items, limit=limit, offset=offset)
+            counts: dict = {}
+            for f in items:
+                s = str(f.get("severity", "?")).lower()
+                counts[s] = counts.get(s, 0) + 1
+            out: dict = {"total": total, "counts": counts, "returned": len(page), "offset": off}
+            if next_off is not None:
+                out["next_offset"] = next_off
+            if not summary_only:
+                out["findings"] = [apply_fields(f, fields) for f in page] if fields else page
+            return compact(out)
 
         if not actionable_only and severity == "INFORMATION":
             # Raw mode: skip filtering for explicit INFORMATION requests

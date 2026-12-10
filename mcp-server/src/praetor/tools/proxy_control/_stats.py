@@ -5,6 +5,7 @@ from mcp.server.fastmcp import FastMCP
 import json
 
 from praetor import client
+from praetor.tools._envelope import apply_fields, compact, paginate
 
 
 def register(mcp: FastMCP):
@@ -26,26 +27,56 @@ def register(mcp: FastMCP):
         return "\n".join(lines)
 
     @mcp.tool()
-    async def get_live_requests(since_index: int) -> str:
+    async def get_live_requests(
+        since_index: int,
+        limit: int = 25,
+        offset: int = 0,
+        summary_only: bool = False,
+        fields: list[str] | None = None,
+    ) -> str | dict:
         """Get new proxy requests captured since a given index.
 
         Args:
             since_index: Return items after this proxy history index
+            limit: Max items per page (default 25)
+            offset: Pagination offset
+            summary_only: Return counts/metadata only
+            fields: Per-item allowlist (e.g. ['index','method','url','status_code'])
         """
         data = await client.get("/api/traffic/live", params={"since_index": since_index})
         if "error" in data:
+            if summary_only or fields:
+                return {"error": data["error"]}
             return f"Error: {data['error']}"
-        items = data.get("items", [])
-        if not items:
+        items = data.get("items", []) or []
+        total = len(items)
+        page, off, next_off = paginate(items, limit=limit, offset=offset)
+
+        if summary_only or fields:
+            out: dict = {
+                "since_index": since_index,
+                "total": total,
+                "returned": len(page),
+                "offset": off,
+            }
+            if next_off is not None:
+                out["next_offset"] = next_off
+            if not summary_only:
+                out["items"] = [apply_fields(it, fields) for it in page] if fields else page
+            return compact(out)
+
+        if not page:
             return f"No new requests since #{since_index}"
-        lines = [f"New Requests ({len(items)} since #{since_index}):"]
+        lines = [f"New Requests ({total} since #{since_index}, showing {len(page)} from offset {off}):"]
         lines.append(f"{'IDX':<7} {'METHOD':<8} {'STATUS':<7} URL")
         lines.append("-" * 80)
-        for item in items:
+        for item in page:
             lines.append(
                 f"{item.get('index', '?'):<7} {item.get('method', '?'):<8} "
                 f"{item.get('status_code', '?'):<7} {item.get('url', '?')}"
             )
+        if next_off is not None:
+            lines.append(f"\n(next_offset={next_off})")
         return "\n".join(lines)
 
     # ── Traffic Monitoring (collapsed) ──────────────────────────

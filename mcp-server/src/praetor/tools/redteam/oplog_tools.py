@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from mcp.server.fastmcp import FastMCP
 
+from praetor.tools._envelope import apply_fields, compact, paginate
 from ._cleanup import build_checklist, mark_reconciled
 from ._oplog import (
     read_loot,
@@ -108,15 +109,42 @@ def register(mcp: FastMCP) -> None:
                 f"(via {oplog_id or obtained_via or '?'})")
 
     @mcp.tool()
-    async def get_operator_log(domain: str, view: str = "timeline") -> str:
+    async def get_operator_log(
+        domain: str,
+        view: str = "timeline",
+        limit: int = 25,
+        offset: int = 0,
+        summary_only: bool = False,
+        fields: list[str] | None = None,
+    ) -> str | dict:
         """Read the red-team operator log — the report's evidence base.
 
         Args:
             domain: engagement key.
             view: 'timeline' (chronological kill chain), 'attack' (grouped by
                 ATT&CK tactic/technique), or 'loot' (captured artifacts).
+            limit: Page size for summary_only/fields mode (default 25)
+            offset: Pagination offset
+            summary_only: Return counts/metadata only
+            fields: Per-entry allowlist (e.g. ['id','tool','technique','target'])
         """
         entries = read_oplog(domain)
+        if summary_only or fields:
+            source = read_loot(domain) if view == "loot" else entries
+            total = len(source)
+            page, off, next_off = paginate(source, limit=limit, offset=offset)
+            out: dict = {
+                "domain": domain,
+                "view": view,
+                "total": total,
+                "returned": len(page),
+                "offset": off,
+            }
+            if next_off is not None:
+                out["next_offset"] = next_off
+            if not summary_only:
+                out["entries"] = [apply_fields(e, fields) for e in page] if fields else page
+            return compact(out)
         if view == "loot":
             loot = read_loot(domain)
             if not loot:

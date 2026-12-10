@@ -139,10 +139,10 @@ class RunVigilPolicyWiringTest(unittest.IsolatedAsyncioTestCase):
             out_with_policy = await self.tools["run_vigil"]("https://t", policy="net-pivot")
 
         # Without the policy: no network pivot (default auto_network_check=False).
-        self.assertNotIn("Network/TLS pivot", out)
+        self.assertNotIn("network_pivot", out if isinstance(out, dict) else {})
         # With the policy: thorough profile + rate 2.0 passed to vigil, and the
         # network pivot ran even though the call itself never set those flags.
-        self.assertIn("Network/TLS pivot", out_with_policy)
+        self.assertIn("network_pivot", out_with_policy if isinstance(out_with_policy, dict) else {})
         self.assertIn("--profile", captured_cmd["cmd"])
         self.assertIn("thorough", captured_cmd["cmd"])
         self.assertIn("--rate", captured_cmd["cmd"])

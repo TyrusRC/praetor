@@ -151,9 +151,9 @@ class SignaturesTest(unittest.TestCase):
     def test_tightened_defaults(self):
         from pathlib import Path
         read = _tool_src("read")
-        self.assertIn("async def get_sitemap(url_prefix: str = \"\", limit: int = 30)", read)
-        # get_scanner_findings default — multi-line signature
-        self.assertIn("limit: int = 20", read)
+        # envelope port standardised both get_sitemap and get_scanner_findings
+        # on limit=25 (previous defaults 30 / 20).
+        self.assertIn("limit: int = 25", read)
 
         analyze = _tool_src("analyze")
         self.assertIn("async def get_unique_endpoints(url_prefix: str = \"\", limit: int = 30)", analyze)

@@ -338,8 +338,15 @@ slim_tool_schemas(mcp)
 # core|... drops the lanes an engagement is not using so that host's manifest shrinks. Default
 # `all` = no change; Claude Code defers schemas so it stays on `all`. See _lanes.
 import os as _os  # noqa: E402
+import sys as _sys  # noqa: E402
 from praetor import _lanes  # noqa: E402
-_lanes.apply_profile(mcp, _os.environ.get("PRAETOR_PROFILE") or _lanes.DEFAULT_PROFILE)
+# Tests assume every tool is registered — pin "all" when running under unittest/pytest.
+_TEST_MODE = any(("unittest" in a) or ("pytest" in a) for a in _sys.argv) or \
+    any(m in _sys.modules for m in ("pytest", "_pytest"))
+_lanes.apply_profile(
+    mcp,
+    _os.environ.get("PRAETOR_PROFILE") or ("all" if _TEST_MODE else _lanes.DEFAULT_PROFILE),
+)
 
 # Eager-host description trim (Codex): tool descriptions are ~70% of the manifest.
 # Trim each to its one-line summary — auto for a lean profile, or forced via

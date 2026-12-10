@@ -14,10 +14,11 @@ Design:
   that span lanes (exploit = web confirm_* + msf + mcp; redteam = network + report).
 - `core` is the complement: anything not claimed by an optional lane stays on
   ALWAYS. Unclassified/new tools default to core — fail-safe (never silently hidden).
-- `PRAETOR_PROFILE` selects lanes; DEFAULT `all` (every lane — zero change vs today).
-  An eager-loading host (dsh) sets `PRAETOR_PROFILE=web` (or `core`/`network`/...) in
-  its MCP config to shrink the manifest it sends to the model. Claude Code defers
-  tool schemas, so it stays on `all` and pays nothing.
+- `PRAETOR_PROFILE` selects lanes; DEFAULT `lean` (web + recon_ext) — lane promotion
+  via `run_tool` / `use_lane` auto-unlocks the rest. Eager-loading hosts (dsh, Codex)
+  drop ~400 tool schemas on session start without losing reachability. Claude Code
+  defers tool schemas, so the default has no effect on it. Set `PRAETOR_PROFILE=all`
+  to restore the pre-lean behaviour.
 
 Gating NEVER blocks a workflow. A gated tool is removed from the advertised manifest
 (no tokens) but kept in HIDDEN, still fully executable. The core `run_tool` dispatcher
@@ -112,8 +113,9 @@ _TOOL_LANE = {
 PROFILES = {
     "all": set(ALL_LANES),
     "core": set(),
-    "codex": {"web"},  # lean default for OpenAI Codex / eager tools-only hosts;
-                       # other lanes auto-promote on demand via run_tool.
+    "lean": {"web", "recon_ext"},  # DEFAULT — web + recon_ext; other lanes
+                                   # auto-promote on demand via run_tool / use_lane.
+    "codex": {"web"},  # lean variant for OpenAI Codex / eager tools-only hosts.
     "web": {"web"},
     "bugbounty": {"web", "recon_ext"},
     "recon": {"web", "recon_ext"},
@@ -125,7 +127,7 @@ PROFILES = {
     "msf": {"network", "msf"},
 }
 
-DEFAULT_PROFILE = "all"
+DEFAULT_PROFILE = "lean"
 
 
 def tool_lane(name: str, module: str) -> str:
@@ -155,7 +157,8 @@ def resolve_lanes(profile: str) -> set[str]:
 
 
 # set by apply_profile so a status tool can report what is live.
-LAST_APPLIED: dict = {"profile": DEFAULT_PROFILE, "enabled_lanes": sorted(ALL_LANES),
+LAST_APPLIED: dict = {"profile": DEFAULT_PROFILE,
+                      "enabled_lanes": sorted(PROFILES[DEFAULT_PROFILE]),
                       "kept": 0, "removed": 0}
 
 # Tools gated OUT of the manifest but kept EXECUTABLE. name -> Tool object. A gated

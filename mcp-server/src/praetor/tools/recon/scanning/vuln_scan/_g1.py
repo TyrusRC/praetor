@@ -1,7 +1,9 @@
+import hashlib
 import os
 from urllib.parse import urlparse
 
 from mcp.server.fastmcp import FastMCP
+from praetor.tools._envelope import apply_fields, compact, paginate
 from praetor.tools._errors import err
 from ._shared import (
     BURP_PROXY_URL,
@@ -126,7 +128,12 @@ def register(mcp: FastMCP):
         login_pass_field: str = "",
         nvd_api_key: str = "",
         output_dir: str = "",
-    ) -> str:
+        summary_only: bool = False,
+        fields: list[str] | None = None,
+        limit: int = 25,
+        offset: int = 0,
+        max_body_bytes: int = 4096,
+    ) -> dict:
         """Run the vigil DAST scanner against a target through Burp proxy.
 
         vigil is praetor's default web-scan engine. It runs 110+ context-aware
@@ -218,11 +225,16 @@ def register(mcp: FastMCP):
             nvd_api_key: NVD CVE API key for higher rate limits (falls back to NVD_API_KEY env).
             output_dir: Directory to write multi-format reports (required for --format with multiple formats).
         """
+        _FALLBACK_HINT = "call auto_probe(target, session='web') — same class coverage via knowledge base"
         if policy:
             from .scan_policy import load_scan_policy
             pol = load_scan_policy(policy)
             if not pol:
-                return err(f"no scan policy named '{policy}' — list_scan_policies() to see what's saved.")
+                return {
+                    "error": f"no scan policy named '{policy}' — list_scan_policies() to see what's saved.",
+                    "fallback": "auto_probe",
+                    "hint": _FALLBACK_HINT,
+                }
             profile = pol.get("profile", profile)
             scope_host = pol.get("scope_host", scope_host)
             rate = pol.get("rate", rate)
@@ -235,8 +247,12 @@ def register(mcp: FastMCP):
             min_confidence = pol.get("min_confidence", min_confidence)
 
         if not _check_tool("vigil"):
-            return ("Error: vigil not installed. Build it: "
-                    "cd <vigil repo> && go build -o ~/go/bin/vigil ./cmd/vigil")
+            return {
+                "error": "vigil not installed. Build it: "
+                         "cd <vigil repo> && go build -o ~/go/bin/vigil ./cmd/vigil",
+                "fallback": "auto_probe",
+                "hint": _FALLBACK_HINT,
+            }
 
         cmd = ["vigil", "scan", target, "--json", "--headless", "--timeout", f"{timeout}s"]
         if profile:
@@ -387,60 +403,73 @@ def register(mcp: FastMCP):
         # the process is not killed before it writes its report.
         stdout, stderr, code = await _run_cmd(cmd, timeout + 30, bypass_proxy=not use_proxy)
 
+        def _stdout_tail() -> dict:
+            """Circuit-breaker payload: preserve stdout (truncated) + fallback."""
+            body = (stdout or "")
+            cap = max_body_bytes if max_body_bytes and max_body_bytes > 0 else 4096
+            trunc = len(body) > cap
+            sha = (
+                hashlib.sha256(body.encode("utf-8", errors="replace")).hexdigest()
+                if trunc else None
+            )
+            return {
+                "error": f"vigil failed (exit {code})",
+                "stderr": (stderr or "")[:500],
+                "stdout": body[:cap],
+                "stdout_truncated": trunc,
+                "stdout_sha256": sha,
+                "fallback": "auto_probe",
+                "hint": _FALLBACK_HINT,
+            }
+
+        if code != 0:
+            return compact(_stdout_tail())
         if not stdout.strip():
-            return f"vigil failed (exit {code}): {stderr[:500]}"
+            return compact(_stdout_tail())
         try:
             report = json.loads(stdout)
         except json.JSONDecodeError:
-            return f"vigil produced no parseable JSON (exit {code}). stderr: {stderr[:300]}"
+            return compact(_stdout_tail())
 
         scan_result = report.get("scan_result") or {}
         findings = scan_result.get("findings") or []
-        if not findings:
-            return f"No findings from vigil scan of {target}"
 
         order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
         findings.sort(key=lambda f: order.get(str(f.get("severity", "")).lower(), 5))
 
-        # Count by severity for summary
-        counts: dict[str, int] = {}
+        counts: dict[str, int] = {"total": len(findings), "critical": 0,
+                                   "high": 0, "medium": 0, "low": 0, "info": 0}
         for f in findings:
-            s = str(f.get("severity", "?")).lower()
-            counts[s] = counts.get(s, 0) + 1
-        summary_parts = [f"{counts.get(s, 0)}{s[0].upper()}" for s in ("critical", "high", "medium", "low") if counts.get(s)]
+            s = str(f.get("severity", "")).lower()
+            if s in counts:
+                counts[s] += 1
 
-        lines = [f"vigil findings for {target}: {len(findings)} ({'/'.join(summary_parts)})", ""]
-        for f in findings[:50]:
-            sev = str(f.get("severity", "?")).upper()
-            name = f.get("title") or f.get("type") or "?"
-            conf = f.get("confidence", "")
-            tool = f.get("tool", "")
-            tag = ""
-            if conf:
-                tag += f" [{conf}]"
-            if tool:
-                tag += f" ({tool})"
-            lines.append(f"  [{sev}] {name}{tag}")
-            loc = f.get("url", "")
-            if f.get("parameter"):
-                loc = f"{loc} (param: {f['parameter']})"
-            if loc:
-                lines.append(f"       → {loc}")
-            wstg = ",".join(f.get("wstg") or [])
-            cwe = ",".join(f.get("cwe") or [])
-            refs = " ".join(x for x in (wstg, cwe) if x)
-            if refs:
-                lines.append(f"       {refs}")
-        if len(findings) > 50:
-            lines.append(f"  ... and {len(findings) - 50} more")
-        lines.append("")
-        lines.append("Next: import_scan_results(format='vigil') to ingest, then deepen leads with confirm_*/escalate_* tools.")
+        parts = [f"{counts[s]}{s[0].upper()}" for s in ("critical", "high", "medium", "low") if counts.get(s)]
+        summary = f"vigil {target}: {len(findings)} findings ({'/'.join(parts) or '0'})"
+
+        page, off, next_off = paginate(findings, limit=limit, offset=offset)
+        projected = [apply_fields(f, fields) for f in page] if fields else page
+
+        out: dict = {
+            "summary": summary,
+            "target": target,
+            "counts": counts,
+            "offset": off,
+            "returned": len(page),
+        }
+        if next_off is not None:
+            out["next_offset"] = next_off
+        if not summary_only:
+            out["findings"] = projected
 
         if auto_network_check:
-            lines.append("")
-            lines.append(await _network_pivot(target, scope_host))
+            try:
+                out["network_pivot"] = await _network_pivot(target, scope_host)
+            except Exception as exc:  # noqa: BLE001
+                out["network_pivot_error"] = str(exc)
 
-        return wrap_untrusted("\n".join(lines), source="vigil")
+        out["next"] = "import_scan_results(format='vigil') to ingest, then deepen leads with confirm_*/escalate_* tools."
+        return compact(out)
 
     @mcp.tool()
     async def run_dalfox(
