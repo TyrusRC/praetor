@@ -185,6 +185,7 @@ notes.register(mcp)       # save/get/export findings
 scanner.register(mcp)     # scan URL, crawl target, scan status
 utility.register(mcp)     # encode/decode (base64, URL, HTML, hex, JWT, hashes)
 testing.register(mcp)     # fuzz, compare auth, comparer, enhanced diff
+from praetor.tools.testing import goldfish_tool as _goldfish_tool; _goldfish_tool.register(mcp)  # goldfish_review: fresh-eyes pre-save gate
 export.register(mcp)      # sitemap export (JSON + OpenAPI)
 resources.register(mcp)   # static resources (JS/CSS/source maps)
 dom.register(mcp)         # DOM structure + JS sink/source analysis
