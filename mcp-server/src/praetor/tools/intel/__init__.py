@@ -29,6 +29,7 @@ from . import (
     findings_graph,
     freshness,
     header_profile,
+    kb_tune_tool,
     program_policy,
     save_load,
     skill_sign_tool,
@@ -74,6 +75,7 @@ def register(mcp: FastMCP) -> None:
     calibration.register(mcp)  # verdict-confidence calibration ledger + report (RLCD-inspired)
     dashboard.register(mcp)    # serve_dashboard / stop_dashboard — localhost HTTP view
     skill_sign_tool.register(mcp)  # verify_skill_integrity / rebuild_skill_manifest
+    kb_tune_tool.register(mcp) # propose_kb_patterns — self-improving KB proposal loop
 
 
 __all__ = [
