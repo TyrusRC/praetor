@@ -66,9 +66,15 @@ def register(mcp: FastMCP):
                 logger/proxy indices, .burp-intel paths, replay tables, FP-purge
                 counts. 'internal' keeps them for your own verification pass.
                 A client report that cites Burp indices cannot be acted on by
-                the reader and reads as raw tool output.
+                the reader and reads as raw tool output. 'blue' appends a
+                detection pack (Sigma / Suricata / Falco rule candidates
+                sourced from the confirmed findings) for the defender to tune
+                their SIEM / IDS / runtime policy against — emitted by
+                `emit_detection_pack`.
         """
-        internal = (audience or "client").strip().lower() == "internal"
+        audience_norm = (audience or "client").strip().lower()
+        internal = audience_norm == "internal"
+        blue = audience_norm == "blue"
         # 1) Hard-delete false positives BEFORE loading.
         _kept, deleted_count = await purge_false_positives(domain)
 
@@ -170,6 +176,31 @@ def register(mcp: FastMCP):
 
         if include_coverage and coverage:
             sections.append(build_coverage_section(coverage, internal=internal))
+
+        if blue:
+            from praetor.tools.defense.emit_tool import build_detection_pack
+            pack = build_detection_pack(domain, format="all")
+            sections.append("")
+            sections.append("## Blue-Team Detection Pack")
+            sections.append("")
+            sections.append(
+                f"Sigma: {len(pack.get('sigma', []))} rules. "
+                f"Suricata: {len(pack.get('suricata', []))} rules. "
+                f"Falco: {len(pack.get('falco', []))} rules."
+            )
+            if pack.get("suricata"):
+                sections.append("")
+                sections.append("### Suricata")
+                sections.append("```")
+                sections.extend(pack["suricata"])
+                sections.append("```")
+            if pack.get("sigma"):
+                sections.append("")
+                sections.append("### Sigma (first 5 rules)")
+                sections.append("```json")
+                import json as _json
+                sections.append(_json.dumps(pack["sigma"][:5], indent=2))
+                sections.append("```")
 
         if format == "pentest":
             sections.append("")
