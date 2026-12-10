@@ -9,7 +9,15 @@ check_windows_hardening. HARD safety (Rules 5-9) and mode-aware scope
 
 from mcp.server.fastmcp import FastMCP
 
-from . import groma, linux_hardening, nmap, pipeline, run_tool, windows_hardening
+from . import (
+    groma,
+    linux_hardening,
+    nmap,
+    pipeline,
+    run_tool,
+    vuln_diff_tool,
+    windows_hardening,
+)
 
 
 def register(mcp: FastMCP) -> None:
@@ -19,6 +27,7 @@ def register(mcp: FastMCP) -> None:
     pipeline.register(mcp)
     linux_hardening.register(mcp)
     windows_hardening.register(mcp)
+    vuln_diff_tool.register(mcp)
 
 
 __all__ = ["register"]
