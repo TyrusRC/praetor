@@ -13,10 +13,14 @@ Both lanes persist to the engagement workspace under `.burp-intel/<domain>/`.
 from mcp.server.fastmcp import FastMCP
 
 from . import (
+    av_profile_tool,
     bloodhound_tools,
     credshound,
+    edr_identify_tool,
     ip_allowlist,
     lookup,
+    m365_defender_tool,
+    mdm_posture_tool,
     oplog_tools,
     postex,
 )
@@ -29,6 +33,10 @@ def register(mcp: FastMCP) -> None:
     bloodhound_tools.register(mcp)
     credshound.register(mcp)
     ip_allowlist.register(mcp)
+    av_profile_tool.register(mcp)
+    mdm_posture_tool.register(mcp)
+    m365_defender_tool.register(mcp)
+    edr_identify_tool.register(mcp)
 
 
 __all__ = ["register"]
