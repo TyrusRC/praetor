@@ -674,3 +674,30 @@ def register(mcp: FastMCP) -> None:
         """Stop the dashboard for `domain` if one is running."""
         with _LOCK:
             return _stop_locked(domain)
+
+    @mcp.tool()
+    async def get_integration_urls(domain: str) -> dict:
+        """One-call directory of the operator-facing URLs and files for a domain.
+
+        Resolves the running `serve_dashboard` URL (if any), the static
+        engagement-graph HTML, the latest report, and the raw stores
+        (findings.json / oplog). Avoids five separate path lookups mid-session.
+        """
+        root = _domain_root(domain)
+        if not root.exists():
+            return {"error": f"no .burp-intel/{domain} yet — run intel first"}
+        with _LOCK:
+            live = _SERVERS.get(domain, {})
+        reports = sorted((root / "reports").glob("*.html")) \
+            if (root / "reports").exists() else []
+        graphs = sorted(root.glob("engagement_graph*.html"))
+        return {
+            "domain": domain,
+            "root": str(root),
+            "dashboard": {"url": live.get("url"), "running": bool(live),
+                          "graph": (live.get("url") + "graph") if live else None},
+            "static_graph": str(graphs[-1]) if graphs else None,
+            "latest_report": str(reports[-1]) if reports else None,
+            "findings_json": str(root / "findings.json"),
+            "operator_log": str(root / "_activity.jsonl"),
+        }

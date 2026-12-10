@@ -257,6 +257,26 @@ def _dedupe_finding(existing: list[dict], new: dict) -> tuple[list[dict], str, i
                 existing[i] = merged
                 return existing, "updated_locked", i
             merged = {**f, **new, "id": f.get("id")}
+            # Reproductions accumulate across re-tests for the audit trail
+            # (Rule 10a: blind/timing classes need >=3 entries). A naive
+            # {**f, **new} overwrites earlier runs — collapse by evidence key
+            # so repeat saves keep the full history without duplicating the
+            # same replay.
+            old_reps = f.get("reproductions") or []
+            new_reps = new.get("reproductions") or []
+            if old_reps or new_reps:
+                seen = set()
+                collapsed = []
+                for r in list(old_reps) + list(new_reps):
+                    if not isinstance(r, dict):
+                        continue
+                    key = (r.get("proxy_history_index"),
+                           r.get("collaborator_interaction_id"))
+                    if key in seen and key != (None, None):
+                        continue
+                    seen.add(key)
+                    collapsed.append(r)
+                merged["reproductions"] = collapsed
             existing[i] = merged
             return existing, "updated", i
     existing.append(new)

@@ -257,6 +257,28 @@ class DedupCanonicalTest(unittest.TestCase):
         self.assertEqual(action, "updated")
         self.assertEqual(len(out), 1)
 
+    def test_reproductions_collapse_by_evidence_key(self):
+        # On a re-save for the same (endpoint, vuln_type, parameter), existing
+        # reproductions accumulate with the new ones, deduped by proxy history
+        # index / collaborator id, so the audit trail keeps every distinct
+        # replay without doubling a repeat run.
+        from praetor.tools.notes._findings_dedupe import _dedupe_finding
+        existing = [{"id": "f1", "endpoint": "/x", "vuln_type": "sqli_time",
+                     "parameter": "id", "status": "confirmed",
+                     "reproductions": [
+                         {"proxy_history_index": 100, "elapsed_ms": 5100},
+                         {"proxy_history_index": 101, "elapsed_ms": 5050}]}]
+        new = {"endpoint": "/x", "vuln_type": "sqli_time", "parameter": "id",
+               "status": "confirmed",
+               "reproductions": [
+                   {"proxy_history_index": 101, "elapsed_ms": 5050},  # dup
+                   {"proxy_history_index": 102, "elapsed_ms": 5120}]}  # new
+        out, action, _idx = _dedupe_finding(existing, new)
+        self.assertEqual(action, "updated")
+        reps = out[0]["reproductions"]
+        self.assertEqual(len(reps), 3)
+        self.assertEqual([r["proxy_history_index"] for r in reps], [100, 101, 102])
+
 
 # ── Wave 6: latent NameError crashes (used-but-not-imported) ─────────────
 
