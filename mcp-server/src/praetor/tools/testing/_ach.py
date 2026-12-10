@@ -7,9 +7,8 @@ then weight each piece of evidence by how MUCH it rules a hypothesis OUT,
 not how much it supports the favoured one. The verdict is the hypothesis with
 the fewest high-diagnostic Inconsistent ratings.
 
-Source: Heuer, "Psychology of Intelligence Analysis" (CIA, 1999), chapter 8,
-summarised on Wikipedia. We only use the scoring kernel — the full process
-(sensitivity analysis, linchpin-evidence review) stays operator-driven.
+Only the scoring kernel lives here — the full ACH process (sensitivity
+analysis, linchpin-evidence review) stays operator-driven.
 
 Usage pattern a verifier builds before `save_finding`:
 
