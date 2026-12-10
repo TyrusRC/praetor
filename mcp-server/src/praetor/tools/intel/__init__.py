@@ -31,6 +31,7 @@ from . import (
     header_profile,
     program_policy,
     save_load,
+    skill_sign_tool,
     test_journal,
 )
 from ._internals import (
@@ -72,6 +73,7 @@ def register(mcp: FastMCP) -> None:
     test_journal.register(mcp)
     calibration.register(mcp)  # verdict-confidence calibration ledger + report (RLCD-inspired)
     dashboard.register(mcp)    # serve_dashboard / stop_dashboard — localhost HTTP view
+    skill_sign_tool.register(mcp)  # verify_skill_integrity / rebuild_skill_manifest
 
 
 __all__ = [

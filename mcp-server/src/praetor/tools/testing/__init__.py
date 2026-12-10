@@ -18,6 +18,7 @@ from . import (
     fuzz_feedback,
     hpp,
     id_monotonic,
+    local_oob_tool,
     race,
     race_lastbyte,
     race_singlepacket,
@@ -41,3 +42,4 @@ def register(mcp: FastMCP) -> None:
     race_singlepacket.register(mcp)
     rate_limit.register(mcp)
     timeless_timing.register(mcp)
+    local_oob_tool.register(mcp)  # start_local_oob / stop_local_oob / get_local_oob_interactions
