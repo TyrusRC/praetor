@@ -131,6 +131,11 @@ STOP GATE (proves COMPLETION — run before returning stop_reason='complete'):
 | Hidden-path tier | `fuzz-agent` | Max 1 per host |
 | Mobile engagement | `mobile-dynamic-agent` | Sequential pipeline |
 
+## Dispatch Economics
+
+- **Fork vs fresh.** Default `subagent_type='fork'` for research, synthesis, verification, and parallel worker fan-out (Rule 33a + AGENTS.md "Dispatch cost model"). Fork reuses the parent prompt cache (cache_read ≈ 0.1x input); a fresh subagent rewrites the prefix (cache_write ≈ 1.25–2x input). Reach for a fresh subagent ONLY for external-audit report handoff or a strict isolated model/temperature.
+- **Cache TTL hint.** When starting a run with `max_rounds≥5`, `write_checkpoint` auto-emits `PRAETOR_CACHE_TTL=1h` to `.burp-intel/_cache_hints.log`. For ≥3 parallel worker dispatches, emit the hint explicitly before fan-out. 5-minute TTL is the default; 1-hour pays back at ≥2 reuses in the window.
+
 ## Growth Mechanism
 
 ### Auto-Write Trigger (`patterns.json`)

@@ -103,6 +103,13 @@ def merge_checkpoint(
         data["phase"] = normalised
     if round is not None:
         data["round"] = int(round)
+        if int(round) >= 5:
+            try:
+                from praetor.tools._cache_hint import emit_cache_hint
+
+                emit_cache_hint("1h", f"long-loop:{domain}:round={int(round)}")
+            except Exception:
+                pass
     if next_action:
         data["next_action"] = next_action.strip()
     if objective:
