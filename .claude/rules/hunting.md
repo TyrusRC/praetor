@@ -70,7 +70,7 @@ When tier text and per-skill text disagree, the rule number wins. Skill files re
    - **VULNERABLE:** meet the class's evidence bar in `verify-finding.md` (replay per Rule 10a for blind/timing).
    - **NOT-VULNERABLE:** requires a positive control first — prove the payload reached and exercised the mechanism (TRUE/FALSE pair produced different bodies, reflection point confirmed, parameter drives behaviour) AND a real negative on response BODY vs baseline (Rule 13a). "Sent a payload, nothing happened" with an unproven sink = INCONCLUSIVE, not benign.
    - **INCONCLUSIVE:** when test-validity is unproven or body is ambiguous. Tuple stays OPEN (Rule 19a). Keep testing or escalate (Rule 32a).
-   - **Disconfirmation check before ANY verdict:** "what would the opposite look like, and did I look for it?" Treat your first verdict as a hypothesis, not a conclusion.
+   - **Disconfirmation check before ANY verdict:** "what would the opposite look like, and did I look for it?" Treat your first verdict as a hypothesis, not a conclusion. For contested calls, write an ACH matrix (`praetor.tools.testing._ach.ach_gate`) — the verdict is CONFIRMED only when every rival hypothesis has at least one high-diagnostic Inconsistent against it. Skill: `.claude/skills/competing-hypotheses.md`.
 
 13c. **A scanner hit is a lead, not a finding.** Unverified scanner output is ineligible on its own. `assess_finding` downgrades scanner-only evidence (no `proxy_history_index`, no `reproductions[]`, no OOB interaction, no `human_verified`) to NEEDS MORE EVIDENCE. Replay the candidate yourself and cite the confirming index. Exception: `overrides=['scanner_proof:<reason>']`.
 
@@ -161,6 +161,8 @@ When tier text and per-skill text disagree, the rule number wins. Skill files re
     - **Business-logic flaws specific to THIS target.** Read 3–5 of the highest-value endpoints (`smart_analyze`) and ask: what's the trust assumption? What if the steps are reordered? Skipped? Run twice? Run with stale state? Run with another user's resource ID swapped in one step but not another? `auto_probe` does NOT find these.
     - **Outside-class anomalies.** Any unexplained delta vs baseline (status, length, hash, header, latency) is a candidate even if no class matches. Don't dismiss because "it doesn't fit a pattern" — open `investigate.md` and dig.
     - **Attacker-perspective questions.** What would an attacker WANT here? Money, account control, data exfiltration, privilege escalation, denial-of-service for competitors? Then work backwards from the goal to find the path.
+    - **Cascade on every finding (Kettle, "Can AI do novel research").** After each confirmed observation, ask two follow-ups and feed them into the next round as the only context: "where else does this behaviour occur on this target?" and "does its origin — the parser quirk, the normalisation step, the header split — enable another class?" The yield from cascade exceeded the yield from the original probe in the HTTP-Terminator run.
+    - **Micro-inspiration over giant prompts.** When dispatching a vuln-scanner agent, pass the smallest spec that locks the sub-problem (one RFC line, one endpoint, one class). Extra context collapses yield to zero — this is measured, not stylistic. Skill: `.claude/skills/competing-hypotheses.md`.
 
    Following the checklist gets you info-disclosure and self-XSS. Real bugs and high-impact chains live outside it. Budget tokens explicitly for unstructured time.
 
