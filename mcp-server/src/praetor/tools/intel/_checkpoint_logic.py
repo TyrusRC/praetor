@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import json
+import warnings
 from datetime import datetime, timezone
 from pathlib import Path
 
 from praetor.tools.workspace import workspace_paths
+
+from ._pipeline import validate_phase as _validate_phase
 
 
 _TASK_STATES = ("pending", "in_progress", "done", "blocked")
@@ -90,7 +93,14 @@ def merge_checkpoint(
     data.setdefault("domain", domain)
 
     if phase:
-        data["phase"] = phase.strip()
+        try:
+            normalised = _validate_phase(phase)
+        except ValueError as exc:
+            # Backward-compat: legacy checkpoints used free-form phase strings
+            # (e.g. "chain"). Warn, keep the caller-supplied value, do not raise.
+            warnings.warn(str(exc), stacklevel=2)
+            normalised = phase.strip()
+        data["phase"] = normalised
     if round is not None:
         data["round"] = int(round)
     if next_action:

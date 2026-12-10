@@ -26,6 +26,8 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
+from ._pipeline import PIPELINE_STAGES, tech_coverage_gaps
+
 
 # domain -> {"server": ThreadingHTTPServer, "thread": Thread, "url": str, "root": Path, "port": int}
 _SERVERS: dict[str, dict[str, Any]] = {}
@@ -272,6 +274,125 @@ def _build_graph(root: Path) -> dict[str, Any]:
     return {"nodes": list(nodes.values()), "edges": edges}
 
 
+def _current_phase(root: Path) -> str:
+    """Read the latest checkpoint.phase. Empty string when absent."""
+    data = _read_json(root / "checkpoint.json", {})
+    if not isinstance(data, dict):
+        return ""
+    return str(data.get("phase") or "").strip().lower()
+
+
+def _render_progress_bar(phase: str) -> str:
+    """Pipeline progress bar HTML. Stages up to and including `phase` are marked
+    done; later stages are pending."""
+    e = html.escape
+    try:
+        idx = PIPELINE_STAGES.index(phase)
+    except ValueError:
+        idx = -1
+    cells: list[str] = []
+    for i, stage in enumerate(PIPELINE_STAGES):
+        state = "done" if i <= idx and idx >= 0 else "pending"
+        cells.append(
+            f"<div class='stage stage-{state}' title='{e(stage)}'>"
+            f"<span class='stage-num'>{i + 1}</span>"
+            f"<span class='stage-name'>{e(stage)}</span>"
+            "</div>"
+        )
+    label = e(phase) if phase else "(no checkpoint)"
+    return (
+        f"<div class='progress-wrap'><div class='progress-label'>Pipeline: "
+        f"<strong>{label}</strong></div><div class='progress-bar'>"
+        + "".join(cells) + "</div></div>"
+    )
+
+
+def _probed_tools_from_activity(root: Path) -> set[str]:
+    """Collect tool names seen in _activity.jsonl so the gap panel can hide
+    techs whose recommended tool already ran."""
+    out: set[str] = set()
+    path = root / "_activity.jsonl"
+    if not path.exists():
+        return out
+    try:
+        for ln in path.read_text(encoding="utf-8").splitlines():
+            ln = ln.strip()
+            if not ln:
+                continue
+            try:
+                entry = json.loads(ln)
+            except json.JSONDecodeError:
+                continue
+            tool = entry.get("tool") or entry.get("name") or ""
+            if tool:
+                out.add(str(tool).lower())
+    except OSError:
+        return out
+    return out
+
+
+def _render_tech_gap_panel(root: Path) -> str:
+    fp = _read_json(root / "fingerprint.json", {})
+    if not isinstance(fp, dict):
+        fp = {}
+    probed = _probed_tools_from_activity(root)
+    gaps = tech_coverage_gaps(fp, probed_tools=probed)
+    e = html.escape
+    if not gaps:
+        return "<h2>Tech stack coverage gaps</h2><p>(no gaps — every detected tech has a matching probe run)</p>"
+    rows = "".join(
+        f"<tr><td><code>{e(g['tech'])}</code></td>"
+        f"<td><code>{e(g['recommended_tool'])}</code></td></tr>"
+        for g in gaps
+    )
+    return (
+        f"<h2>Tech stack coverage gaps ({len(gaps)})</h2>"
+        "<table><tr><th>tech</th><th>recommended tool</th></tr>"
+        + rows + "</table>"
+    )
+
+
+def _kb_proposal_files(root: Path) -> list[Path]:
+    """List `.burp-intel/_kb_proposals/*.json` entries, newest first."""
+    kb_dir = root.parent / "_kb_proposals"
+    if not kb_dir.exists() or not kb_dir.is_dir():
+        return []
+    try:
+        files = [p for p in kb_dir.glob("*.json") if p.is_file()]
+    except OSError:
+        return []
+    files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    return files
+
+
+def _render_kb_proposals_panel(root: Path) -> str:
+    files = _kb_proposal_files(root)
+    e = html.escape
+    if not files:
+        return "<h2>KB proposals</h2><p>(none queued)</p>"
+    rows = "".join(
+        f"<tr><td><code>{e(p.name)}</code></td>"
+        f"<td><code>{e(str(p))}</code></td></tr>"
+        for p in files[:20]
+    )
+    return (
+        f"<h2>KB proposals ({len(files)})</h2>"
+        "<table><tr><th>file</th><th>path</th></tr>"
+        + rows + "</table>"
+    )
+
+
+def _activity_tail_lines(root: Path, n: int = 20) -> list[str]:
+    path = root / "_activity.jsonl"
+    if not path.exists():
+        return []
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    return [ln for ln in lines if ln.strip()][-n:]
+
+
 def _render_index(domain: str, root: Path) -> bytes:
     findings = _findings_sorted(root)
     oplog = _oplog_tail(root, 50)
@@ -320,9 +441,22 @@ def _render_index(domain: str, root: Path) -> bytes:
         ".btn{display:inline-block;background:#0ea5e9;color:#0f172a;padding:8px 14px;"
         "border-radius:6px;text-decoration:none;font-weight:600;margin-right:8px}"
         ".btn:hover{background:#38bdf8}"
+        ".progress-wrap{margin:1rem 0}"
+        ".progress-label{color:#94a3b8;font-size:13px;margin-bottom:6px}"
+        ".progress-bar{display:flex;gap:4px;flex-wrap:wrap}"
+        ".stage{flex:1;min-width:80px;padding:6px 8px;border-radius:4px;"
+        "text-align:center;font-size:12px;border:1px solid #334155}"
+        ".stage-done{background:#065f46;color:#d1fae5;border-color:#10b981}"
+        ".stage-pending{background:#1e293b;color:#64748b}"
+        ".stage-num{display:block;font-weight:600}"
+        ".stage-name{display:block;font-size:11px}"
+        "#activity-tail{background:#0b1220;color:#cbd5e1;padding:8px;"
+        "max-height:280px;overflow:auto;font-size:11px;white-space:pre-wrap;"
+        "border:1px solid #334155;border-radius:4px}"
         "</style></head><body>"
         f"<h1>Praetor — {e(domain)}</h1>"
-        "<p>"
+        + _render_progress_bar(_current_phase(root))
+        + "<p>"
         "<a class='btn' href='/graph'>Attack Graph &rarr;</a>"
         "<a class='btn' href='/findings.json'>findings.json</a>"
         "<a class='btn' href='/oplog.jsonl'>oplog.jsonl</a>"
@@ -340,6 +474,20 @@ def _render_index(domain: str, root: Path) -> bytes:
             + "".join(op_rows) + "</table>"
             if op_rows else "<p>(operator log empty)</p>"
         )
+        + _render_tech_gap_panel(root)
+        + _render_kb_proposals_panel(root)
+        + "<h2>Activity tail (live)</h2>"
+        + f"<pre id='activity-tail'>{e(chr(10).join(_activity_tail_lines(root)))}</pre>"
+        + "<script>"
+        "async function refreshActivity(){"
+        "try{const r=await fetch('/activity-tail?domain="
+        + e(domain)
+        + "',{cache:'no-store'});"
+        "const t=await r.text();"
+        "document.getElementById('activity-tail').textContent=t;"
+        "}catch(e){}"
+        "}setInterval(refreshActivity,5000);"
+        "</script>"
         + "</body></html>"
     ).encode("utf-8")
 
@@ -601,6 +749,13 @@ def _make_handler(domain: str, root: Path):
                 tail = _oplog_lines(root)[-200:]
                 body = ("\n".join(tail) + ("\n" if tail else "")).encode("utf-8")
                 self._send(body, "application/x-ndjson")
+                return
+            if path == "/activity-tail":
+                # Query param `domain` is advisory; this handler is bound to one
+                # domain root already. Allows the client to pass it for symmetry.
+                tail = _activity_tail_lines(root, 20)
+                self._send(("\n".join(tail)).encode("utf-8"),
+                           "text/plain; charset=utf-8")
                 return
             if path == "/health":
                 entry = _SERVERS.get(domain, {})
