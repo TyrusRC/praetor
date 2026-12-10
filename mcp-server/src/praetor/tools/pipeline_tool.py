@@ -481,8 +481,8 @@ def register(mcp: FastMCP) -> None:
         return json.dumps({"results": list(results)}, ensure_ascii=False)
 
     @mcp.tool()
-    async def describe_tools(names: list[str]) -> str:
-        """Return full input schemas for multiple tools in one call.
+    async def describe_tools(names: list[str], detail: str = "short") -> str:
+        """Return input schemas for multiple tools in one call.
 
         Batch lazy-loading: fetch schemas for N tools in one round trip
         instead of N run_tool(name) calls. Use after pick_tool(task) or
@@ -490,25 +490,37 @@ def register(mcp: FastMCP) -> None:
 
         Args:
             names: list of tool names (max 25).
+            detail: 'short' (default) returns a one-liner description per
+                tool; 'full' returns the original docstring. Short cuts
+                token cost by roughly 85 percent for large lookups.
         """
+        from praetor.tools._desc_compact import get_compact
+
         if len(names) > 25:
             return json.dumps({"error": "max 25 tools per call"})
 
+        detail_norm = detail if detail in ("short", "full") else "short"
         schemas: list[dict] = []
         for name in names:
             tool = _lookup_tool(mcp, name)
             if tool is None:
                 schemas.append({"tool": name, "error": "not found"})
+                continue
+            if detail_norm == "full":
+                description = tool.description
             else:
-                schemas.append({
-                    "tool": name,
-                    "description": tool.description,
-                    "input_schema": tool.parameters,
-                })
+                description = get_compact(name, tool.description)
+            schemas.append({
+                "tool": name,
+                "description": description,
+                "input_schema": tool.parameters,
+            })
         return json.dumps(schemas, ensure_ascii=False)
 
     @mcp.tool()
-    async def search_tools(query: str, max_results: int = 10) -> str:
+    async def search_tools(
+        query: str, max_results: int = 10, detail: str = "short"
+    ) -> str:
         """Search the tool catalog by keyword. Returns matching tool names,
         descriptions, and input schemas — like Cloudflare Code Mode's search
         tool but over the Praetor tool surface.
@@ -519,8 +531,12 @@ def register(mcp: FastMCP) -> None:
         Args:
             query: natural-language description of what you need.
             max_results: max tools to return (default 10, max 25).
+            detail: 'short' (default) returns a one-liner per tool; 'full'
+                returns the full docstring.
         """
+        from praetor.tools._desc_compact import get_compact
         max_results = max(1, min(max_results, 25))
+        detail_norm = detail if detail in ("short", "full") else "short"
         tm = getattr(mcp, "_tool_manager", None)
         all_tools: dict = {}
         if tm:
@@ -553,10 +569,15 @@ def register(mcp: FastMCP) -> None:
             tool = all_tools.get(name)
             if tool is None:
                 continue
+            raw_desc = getattr(tool, "description", "")
+            if detail_norm == "full":
+                desc_out = raw_desc
+            else:
+                desc_out = get_compact(name, raw_desc)
             results.append({
                 "tool": name,
                 "score": round(score, 2),
-                "description": getattr(tool, "description", ""),
+                "description": desc_out,
                 "input_schema": getattr(tool, "parameters", {}),
             })
 
