@@ -1,6 +1,6 @@
 # Knowledge Base Index
 
-**172 knowledge files** under `mcp-server/src/praetor/knowledge/`. Each is a JSON file with probe contexts loadable via `auto_probe(categories=[...])`.
+**175 knowledge files** under `mcp-server/src/praetor/knowledge/`. Each is a JSON file with probe contexts loadable via `auto_probe(categories=[...])`.
 
 ## Prefix-matching loader
 
@@ -13,7 +13,7 @@ Split categories:
 - `graphql` → `graphql.json` + `graphql_engines.json`
 - `cloud` → `cloud_webapp.json` + `cloud_storage_misconfig.json`, `cloud_function_url.json`, `cloud_api_gateway.json`
 
-**Reference-only (manual tooling, not auto-probed):** captcha_bypass, ci_actions_injection, clickjacking, csv_injection, dependency_confusion, desktop_electron, h2_continuation_flood, http2_connect_portscan, http3_quic, insecure_randomness, kubernetes_exposed, mobile_deeplink, race_condition, request_smuggling, soapwn, source_code_exposure, tech_vulns, web_cache_deception, web_cache_poisoning_dos, webview_injection, xs_leak, zip_slip
+**Reference-only (manual tooling, not auto-probed):** captcha_bypass, ci_actions_injection, clickjacking, csv_injection, dependency_confusion, desktop_electron, h2_continuation_flood, http2_connect_portscan, http3_quic, insecure_randomness, iot_broker_exposed, kubernetes_exposed, mobile_deeplink, race_condition, request_smuggling, soapwn, source_code_exposure, tech_vulns, web_cache_deception, web_cache_poisoning_dos, webview_injection, xs_leak, zip_slip
 
 **Promoted to active (formerly reference-only):** ai_prompt_injection, mcp_server_attacks, rag_injection
 
@@ -177,11 +177,12 @@ Top severity = highest probe severity in the category. Tech tags = top auto-trig
 | `sse_injection` | event_injection, stream_hijacking | high | django, express, flask, go, java |
 | `webhook_replay` | stripe_replay, signature_strip, alg_downgrade, idempotency_reuse | critical | idempotency, stripe, stripe-signature, webhook |
 
-## Mobile (2)
+## Mobile (3)
 
 | Category | Contexts | Top severity | Tech tags |
 |---|---|---|---|
 | `mobile_api` | broken_object_level_auth, excessive_data_exposure, broken_function_level_auth, mass_assignment, api_versioning, certificate_pinning_context (+6) | critical | android, android_keystore, app_attest, ascredentialidentitystore, biometric |
+| `mobile_webview` | javascript_interface_exposed, file_url_universal_access, load_data_base_url_spoof, wkwebview_uiwebview_mixed_content | high | android, ios, mastg, masvs, webview |
 | `push_notification` | fcm_server_key_in_bundle, fcm_unauth_send_proxy, silent_push_exfil, topic_subscribe_unauth, notification_deep_link_injection, cross_account_token_reuse | critical | apns, fcm, firebase, mobile, push |
 
 ## Payment / FIDO (1)

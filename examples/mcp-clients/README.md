@@ -22,6 +22,7 @@ uvx --from "git+https://github.com/TyrusRC/praetor.git#subdirectory=mcp-server" 
 | `windsurf-mcp_config.json` | `~/.codeium/windsurf/mcp_config.json` | `mcpServers` |
 | `vscode.mcp.json` | project `.vscode/mcp.json` | `servers` [3] |
 | `deepseek-harness-cordis.yml` | dsh `cordis.yml` (the `plugins:` list) | a `@deepseek-ai/dsh-mcp-client` row [4] |
+| `dust.mcp.json` | Dust assistant → *MCP Servers* → *Add JSON* [5] | `mcpServers` |
 
 [1] Claude Desktop config path: macOS `~/Library/Application Support/Claude/claude_desktop_config.json`,
     Windows `%APPDATA%\Claude\claude_desktop_config.json`.
@@ -37,6 +38,10 @@ uvx --from "git+https://github.com/TyrusRC/praetor.git#subdirectory=mcp-server" 
     starting with `praetor_bootstrap` (then `get_rules` / `get_skill` / `get_agent`).
     Full walkthrough (+ pentest system-prompt, running alongside dsh-pentest):
     [`deepseek-harness.md`](deepseek-harness.md).
+[5] Dust (dust.tt) registers stdio MCP servers the same way Claude Code does.
+    The default `PRAETOR_PROFILE=lean` ships for both hosts; set
+    `PRAETOR_PROFILE=all` in the `env` block to advertise every lane upfront.
+    Full walkthrough: [`docs/DUST.md`](../../docs/DUST.md).
 
 If the target file already has a config block, merge the `praetor` entry in rather
 than overwriting the whole file.

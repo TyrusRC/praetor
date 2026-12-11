@@ -13,25 +13,37 @@ per engagement with `configure_scope(mode='strict')`.
 
 ## Prerequisites
 
-- A Dust workspace with the MCP connector feature.
-- The `dust` CLI (`npm i -g @dust-tt/cli` or your workspace's install path).
-  You are logged in: `dust auth status`.
+- A Dust workspace with MCP support (stdio tool-provider connector).
 - A working Praetor install — `./build.sh && (cd mcp-server && uv pip install -e .)`.
 - Burp Suite reachable at `BURP_API_URL` (default `http://127.0.0.1:8111`).
 
 ## Register Praetor as a Dust MCP server
 
-Same two keys Claude Code uses (`command`, `args`). Pick one of:
+Same two keys Claude Code uses (`command`, `args`). Open the Dust assistant's
+MCP-server panel and paste the JSON, same shape as `examples/mcp-clients/dust.mcp.json`.
 
-### Option 1 — direct python command (identical to `.mcp.json`)
+### Option 1 — uvx (no local checkout)
 
-```bash
-dust mcp add praetor \
-  --command /path/to/praetor/mcp-server/.venv/bin/python \
-  --args "-m,praetor"
+```json
+{
+  "mcpServers": {
+    "praetor": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "git+https://github.com/TyrusRC/praetor.git#subdirectory=mcp-server",
+        "praetor-mcp"
+      ],
+      "env": {
+        "BURP_API_HOST": "127.0.0.1",
+        "BURP_API_PORT": "8111"
+      }
+    }
+  }
+}
 ```
 
-Or in the Dust assistant's MCP Servers panel:
+### Option 2 — direct python command (identical to `.mcp.json`)
 
 ```json
 {
@@ -44,20 +56,19 @@ Or in the Dust assistant's MCP Servers panel:
 }
 ```
 
-### Option 2 — launcher script (convenience)
+### Option 3 — launcher script (convenience)
 
-`scripts/praetor-dust.sh` resolves the venv path for you so `dust mcp add`
-from any cwd works. Behaviour is identical to Option 1.
+`scripts/praetor-dust.sh` resolves the venv path for you so registration from
+any cwd works. Behaviour is identical to Option 2.
 
-```bash
-dust mcp add praetor --command "$(pwd)/scripts/praetor-dust.sh"
-```
-
-### Verify
-
-```bash
-dust mcp list
-dust mcp test praetor   # pings the stdio loop and lists registered tools
+```json
+{
+  "mcpServers": {
+    "praetor": {
+      "command": "/path/to/praetor/scripts/praetor-dust.sh"
+    }
+  }
+}
 ```
 
 ## First call from a Dust assistant
@@ -122,8 +133,8 @@ after the second agent finishes.
 
 ## Troubleshooting
 
-- `dust mcp test praetor` hangs → the stdio loop is waiting. Check that
-  `BURP_API_URL` is reachable from the Dust worker (`curl $BURP_API_URL/info`).
+- MCP connect hangs → the stdio loop is waiting. Check that `BURP_API_URL` is
+  reachable from the Dust worker (`curl $BURP_API_URL/info`).
 - `praetor-dust: venv not found` → `cd mcp-server && uv pip install -e .` has
   not run yet.
 - Tools return "Burp extension not loaded" → the Praetor Burp extension jar
