@@ -1,0 +1,84 @@
+{
+  "category": "iot_broker_exposed",
+  "description": "IoT message-broker and REST-bridge external attack surface (reference-only; auto_probe SKIPS this because the real check needs an MQTT/CoAP client — use the network lane for the raw-wire test). Covers anonymous MQTT (:1883) and MQTT-over-WebSocket (:8083/:8084 /mqtt), CoAP :5683, Mosquitto HTTP admin, EMQX dashboard, HiveMQ control-center, Node-RED default install, Home Assistant anonymous API, and the common REST bridges that leak device inventories. Operator-anonymous surface — no credentials required to confirm.",
+  "tags": ["iot", "mqtt", "coap", "emqx", "mosquitto", "nodered", "home-assistant"],
+  "wstg": [],
+  "cwe": ["CWE-306", "CWE-284", "CWE-923"],
+  "capec": ["CAPEC-115"],
+  "chains_with": ["auth_bypass", "access_control", "default_creds"],
+  "prerequisites": ["broker port reachable from the test origin"],
+  "contexts": {
+    "mqtt_over_ws_anonymous": {
+      "description": "EMQX / Mosquitto / HiveMQ expose MQTT over WebSocket on /mqtt (ports 8083, 8084, 8883). The broker accepts an unauthenticated CONNECT and SUBSCRIBE $SYS/#, returning every connected client, every topic, and often cleartext device payloads.",
+      "tech_match": ["mqtt", "emqx", "mosquitto", "hivemq"],
+      "param_match": [],
+      "probes": [
+        {
+          "payload": "/mqtt",
+          "description": "Upgrade-to-WebSocket probe on /mqtt (requires Upgrade / Sec-WebSocket-Key headers — operator runs via tcp_* tools).",
+          "matchers": [
+            {"type": "status", "status": [101, 200], "condition": "and"},
+            {"type": "word", "words": ["Sec-WebSocket-Accept", "mqtt"], "condition": "or"}
+          ],
+          "severity": "high",
+          "confidence_boost": 60,
+          "variables": {}
+        }
+      ]
+    },
+    "emqx_dashboard_default_creds": {
+      "description": "EMQX Dashboard on :18083 with admin:public (shipping default). Access gives every client, every topic, publish/subscribe rights, and plugin install — full control of the IoT fleet.",
+      "tech_match": ["emqx"],
+      "param_match": [],
+      "probes": [
+        {
+          "payload": ":18083/api/v5/status",
+          "description": "Anonymous status endpoint confirms EMQX fingerprint.",
+          "matchers": [
+            {"type": "status", "status": [200], "condition": "and"},
+            {"type": "word", "words": ["node_status", "rel_vsn", "emqx"], "condition": "or"}
+          ],
+          "severity": "medium",
+          "confidence_boost": 50,
+          "variables": {}
+        }
+      ]
+    },
+    "nodered_unauth_admin": {
+      "description": "Node-RED default install on :1880/red exposes the flow editor without auth. Importing a flow lets an unauthenticated attacker run `exec` / `function` nodes = RCE on the host. CVE-2021-3223 covered one path; the exposed-editor pattern persists on every fresh install.",
+      "tech_match": ["nodered", "node-red"],
+      "param_match": [],
+      "probes": [
+        {
+          "payload": "/red/settings",
+          "description": "Unauthenticated settings endpoint confirms Node-RED fingerprint.",
+          "matchers": [
+            {"type": "status", "status": [200], "condition": "and"},
+            {"type": "word", "words": ["\"editorTheme\"", "node-red", "\"paletteCategories\""], "condition": "or"}
+          ],
+          "severity": "critical",
+          "confidence_boost": 70,
+          "variables": {}
+        }
+      ]
+    },
+    "homeassistant_anon_api": {
+      "description": "Home Assistant with a misconfigured trusted_networks or an un-tokenised legacy API lets the /api/states / /api/config endpoints return device inventory and sensor readings without a long-lived access token.",
+      "tech_match": ["home-assistant", "homeassistant", "hass"],
+      "param_match": [],
+      "probes": [
+        {
+          "payload": "/api/",
+          "description": "Anonymous probe of Home Assistant REST root.",
+          "matchers": [
+            {"type": "status", "status": [200], "condition": "and"},
+            {"type": "word", "words": ["API running", "Home Assistant"], "condition": "or"}
+          ],
+          "severity": "high",
+          "confidence_boost": 55,
+          "variables": {}
+        }
+      ]
+    }
+  }
+}

@@ -2001,6 +2001,29 @@
     "is_reference_only": false
   },
   {
+    "category": "iot_broker_exposed",
+    "file": "iot_broker_exposed.json",
+    "description": "IoT message-broker and REST-bridge external attack surface (reference-only; auto_probe SKIPS this because the real check needs an MQTT/CoAP client — use the network lane for the raw-wire test). Covers anonymous MQTT (:1883) and MQTT-over-WebSocket (:8083/:8084 /mqtt), CoAP :5683, Mosquitto HTTP admin, EMQX dashboard, HiveMQ control-center, Node-RED default install, Home Assistant anonymous API, and the common REST bridges that leak device inventories. Operator-anonymous surface — no credentials required to confirm.",
+    "owasp_id": "",
+    "cwe_ids": [],
+    "chains_with": [],
+    "prerequisites": [],
+    "tech_stack": [
+      "emqx",
+      "hass",
+      "hivemq",
+      "home-assistant",
+      "homeassistant",
+      "mosquitto",
+      "mqtt",
+      "node-red",
+      "nodered"
+    ],
+    "top_severity": "critical",
+    "context_count": 4,
+    "is_reference_only": false
+  },
+  {
     "category": "ivanti",
     "file": "ivanti.json",
     "description": "Ivanti Connect Secure / Policy Secure edge-appliance CVEs — auth bypass + command injection (CVE-2023-46805 / CVE-2024-21887) and stack-buffer-overflow RCE (CVE-2025-0282). Detection-only path fingerprints.",
@@ -2428,6 +2451,28 @@
     ],
     "top_severity": "critical",
     "context_count": 10,
+    "is_reference_only": false
+  },
+  {
+    "category": "mobile_webview",
+    "file": "mobile_webview.json",
+    "description": "Mobile WebView attack surface (OWASP MASVS v2 / MASTG). Android WebView + iOS WKWebView bugs: JavaScript bridges exposed to loaded content, file:// loaded with setAllowFileAccessFromFileURLs(true), setAllowUniversalAccessFromFileURLs(true) Origin confusion, loadDataWithBaseURL spoofing the page's origin, hostnameVerifier=ALLOW_ALL in HttpsURLConnection, insecure WebResourceRequest URL-handling that lets a deep link smuggle a JS URL. Many bugs surface through HTTP responses the WebView loads, so probes HERE sit beside the standard web-probe surface; the pure static-analysis side belongs in the MASTG static test (mobile-dynamic-agent).",
+    "owasp_id": "",
+    "cwe_ids": [],
+    "chains_with": [],
+    "prerequisites": [],
+    "tech_stack": [
+      "android",
+      "ats",
+      "file://",
+      "ios",
+      "javascriptinterface",
+      "uiwebview",
+      "webview",
+      "wkwebview"
+    ],
+    "top_severity": "high",
+    "context_count": 4,
     "is_reference_only": false
   },
   {

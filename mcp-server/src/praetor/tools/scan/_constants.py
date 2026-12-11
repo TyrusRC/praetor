@@ -48,6 +48,7 @@ _REFERENCE_ONLY = {
     "h2_continuation_flood",   # DoS-class (Rule 5)
     # Added 2026-05-22 (cloud + mobile + archive coverage pass):
     "kubernetes_exposed",      # network-level discovery across non-HTTP ports
+    "iot_broker_exposed",      # MQTT/CoAP + IoT admin — needs raw-wire probe
     "zip_slip",                # upload-then-trigger two-step extraction observation
     # NOTE: mobile_deeplink promoted to active W8 (2026-05-29) — black-box HTTP
     # matchers fire when the mobile-dynamic-agent triggers the deep link and
