@@ -1,5 +1,7 @@
 """auto_probe — knowledge-driven vulnerability probing with server-side matchers."""
 
+import os
+
 from mcp.server.fastmcp import FastMCP
 
 from praetor import client
@@ -8,6 +10,7 @@ from praetor.tools._errors import err
 from ._constants import KNOWLEDGE_DIR, _REFERENCE_ONLY
 from ._helpers import _load_all_knowledge
 from ._prioritise import prioritise, prioritise_with_haruspex, target_tech_stack
+from ._probe_repair import repair_probe_payload
 # Re-exported so `praetor.tools.scan.auto_probe._rank_order_targets` stays a
 # valid import target (the test suite imports it from here).
 from ._impl import (  # noqa: F401
@@ -16,6 +19,55 @@ from ._impl import (  # noqa: F401
     filter_covered_targets,
     record_coverage,
 )
+
+# Vuln classes where a 400 on a malformed probe commonly masks a real flaw —
+# a bad shape (missing field, wrong type) never gave the sink a chance to run.
+_REPAIRABLE_CLASSES = (
+    "sqli", "xxe", "ssti", "ssrf", "idor", "business_logic", "mass_assignment",
+)
+
+
+def _repairable_class(category: str) -> bool:
+    cat = (category or "").lower()
+    return any(cat == c or cat.startswith(c + "_") for c in _REPAIRABLE_CLASSES)
+
+
+async def _repair_400_findings(findings: list[dict], domain: str) -> int:
+    """Best-effort LLM repair of 400-validation-error probes (opt-in via
+    PRAETOR_PROBE_REPAIR=1). Only acts on findings that carry raw status/body
+    (status_code/response_status, response_body/body) AND belong to a
+    `_REPAIRABLE_CLASSES` category — most knowledge-driven findings are
+    already matcher-confirmed and never reach this path. No-op otherwise.
+    """
+    if os.environ.get("PRAETOR_PROBE_REPAIR") != "1":
+        return 0
+    repaired_count = 0
+    for finding in findings:
+        if not _repairable_class(finding.get("category", "")):
+            continue
+        status = finding.get("status_code", finding.get("response_status"))
+        body = finding.get("response_body", finding.get("body", ""))
+        if status != 400 or not body:
+            continue
+        request = {
+            "method": finding.get("method", "GET"),
+            "url": finding.get("endpoint", finding.get("url", "")),
+        }
+        repaired = await repair_probe_payload(request, status, body, domain=domain)
+        if not repaired:
+            continue
+        retry = await client.post("/api/http/curl", json={
+            "method": repaired.get("method", request["method"]),
+            "url": repaired.get("url", request["url"]),
+            "headers": repaired.get("headers") or {},
+            "body": repaired.get("body", ""),
+        })
+        if "error" in retry:
+            continue
+        finding["repair_retry_status"] = retry.get("status_code")
+        finding["repair_retry_body"] = retry.get("body", "")
+        repaired_count += 1
+    return repaired_count
 
 
 _PARAM_TYPE_TO_LOCATION = {
@@ -223,6 +275,10 @@ def register(mcp: FastMCP) -> None:
             key=lambda f: (f["confidence"], f.get("score", 0)),
             reverse=True,
         )
+
+        repaired_400s = await _repair_400_findings(findings_sorted, domain)
+        if repaired_400s:
+            lines.append(f"Repaired {repaired_400s} 400-validation-error probe(s) and retried (PRAETOR_PROBE_REPAIR).")
 
         annotated = await annotate_findings(findings_sorted)
 
