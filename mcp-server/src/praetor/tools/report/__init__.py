@@ -23,6 +23,7 @@ from praetor.tools.report.builders import (
     build_methodology_section,
     build_standards_mapping,
     build_compliance_matrix,
+    build_coverage_attestation,
 )
 from praetor.tools.report.lifecycle import (
     HARD_DELETE_STATUSES,
@@ -155,6 +156,8 @@ def register(mcp: FastMCP):
             sections.append("")
             for i, finding in enumerate(findings, 1):
                 sections.append(build_finding_section(finding, i, internal=False))
+            sections.append("")
+            sections.append(build_coverage_attestation(domain))
             sections.append("")
             sections.append(build_limitations_section())
             return "\n".join(sections)

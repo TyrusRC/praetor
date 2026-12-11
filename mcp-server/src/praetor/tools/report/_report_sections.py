@@ -1,6 +1,17 @@
 """Report-level sections: executive summary, methodology, coverage."""
 
+import json
+
+from praetor.tools.intel import _intel_path
 from praetor.tools.report.business_logic_gate import business_logic_gate
+
+# Default vuln-class universe for the coverage attestation. Matches the
+# default list in coverage_summary() so both tools report the same gaps.
+_ATTESTATION_CLASSES = (
+    "sqli", "xss", "ssrf", "idor", "ssti",
+    "command_injection", "path_traversal", "xxe",
+    "open_redirect", "auth_bypass",
+)
 
 _TIMELINE_MAP: dict[str, str] = {
     "CRITICAL": "Immediate",
@@ -337,6 +348,101 @@ def build_coverage_section(coverage: dict, internal: bool = False) -> str:
                 lines.append(f"- {cat}")
         lines.append("")
 
+    return "\n".join(lines)
+
+
+def build_coverage_attestation(domain: str) -> str:
+    """Coverage attestation — every discovered endpoint, tested or not.
+
+    Reads endpoints.json (discovered surface) and coverage.json (tested
+    tuples), then renders one row per endpoint: which vuln classes were
+    tried, which were skipped, and a TESTED / PARTIAL / UNTESTED verdict.
+    This is the artifact an auditor asks for — not a finding count, a
+    statement that every endpoint was looked at.
+    """
+    dir_path = _intel_path(domain)
+    endpoints_path = dir_path / "endpoints.json"
+    coverage_path = dir_path / "coverage.json"
+
+    lines = ["## Coverage Attestation", ""]
+
+    if not endpoints_path.exists():
+        lines.append(
+            f"No endpoints recorded for {domain}. Run discover_attack_surface "
+            "or full_recon before this report to populate the attestation."
+        )
+        lines.append("")
+        return "\n".join(lines)
+
+    try:
+        endpoints_data = json.loads(endpoints_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError) as e:
+        lines.append(f"endpoints.json unreadable: {e}")
+        lines.append("")
+        return "\n".join(lines)
+
+    endpoints = endpoints_data.get("endpoints", []) or []
+    if not endpoints:
+        lines.append(f"endpoints.json present but empty for {domain}.")
+        lines.append("")
+        return "\n".join(lines)
+
+    coverage_entries: list[dict] = []
+    if coverage_path.exists():
+        try:
+            cov = json.loads(coverage_path.read_text(encoding="utf-8"))
+            coverage_entries = cov.get("entries", []) or []
+        except (json.JSONDecodeError, OSError):
+            coverage_entries = []
+
+    # endpoint URL -> set of vuln classes tested against it (any parameter).
+    tested_by_endpoint: dict[str, set[str]] = {}
+    for e in coverage_entries:
+        url = e.get("endpoint", "")
+        if not url:
+            continue
+        classes = set(e.get("categories_tested", []) or [])
+        single = e.get("vuln_class") or e.get("class") or e.get("category") or ""
+        if single:
+            classes.add(single)
+        if classes:
+            tested_by_endpoint.setdefault(url, set()).update(classes)
+
+    rows = []
+    fully_tested = 0
+    partial = 0
+    untested = 0
+    for ep in endpoints:
+        url = ep.get("url") or ep.get("endpoint") or ""
+        if not url:
+            continue
+        tested = tested_by_endpoint.get(url, set())
+        classes_tested = sorted(c for c in tested if c in _ATTESTATION_CLASSES)
+        classes_skipped = sorted(c for c in _ATTESTATION_CLASSES if c not in tested)
+
+        if not classes_tested:
+            verdict = "UNTESTED"
+            untested += 1
+        elif not classes_skipped:
+            verdict = "TESTED"
+            fully_tested += 1
+        else:
+            verdict = "PARTIAL"
+            partial += 1
+
+        tested_str = ", ".join(classes_tested) if classes_tested else "none"
+        skipped_str = ", ".join(classes_skipped) if classes_skipped else "none"
+        rows.append(f"| {url} | {tested_str} | {skipped_str} | {verdict} |")
+
+    lines.append("| Endpoint | Classes tested | Classes skipped | Verdict |")
+    lines.append("|---|---|---|---|")
+    lines.extend(rows)
+    lines.append("")
+    lines.append(
+        f"{len(rows)} endpoints discovered, {fully_tested} fully tested, "
+        f"{partial} partial, {untested} untested."
+    )
+    lines.append("")
     return "\n".join(lines)
 
 

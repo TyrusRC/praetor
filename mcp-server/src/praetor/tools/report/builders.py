@@ -14,6 +14,7 @@ from ._report_sections import (
     build_executive_summary, build_methodology_section, build_coverage_section,
     build_killchain_section, build_limitations_section, build_standards_mapping,
     build_compliance_matrix, build_glossary, build_disclaimer,
+    build_coverage_attestation,
 )
 
 __all__ = ["_is_internal_evidence", "format_poc_request", "format_repro_steps",
@@ -21,4 +22,4 @@ __all__ = ["_is_internal_evidence", "format_poc_request", "format_repro_steps",
            "build_methodology_section", "build_coverage_section",
            "build_killchain_section", "build_limitations_section",
            "build_standards_mapping", "build_compliance_matrix",
-           "build_glossary", "build_disclaimer"]
+           "build_glossary", "build_disclaimer", "build_coverage_attestation"]
