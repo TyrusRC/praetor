@@ -327,10 +327,44 @@ async def prioritise_with_haruspex(
     Haruspex may reorder within the budget window — a class the deterministic
     tier scored lower but Haruspex deems highly relevant for THIS target
     moves up. Entries beyond the budget stay in their deterministic order.
+
+    Three guards cap LLM spend per engagement (`_haruspex_budget` module):
+      - CACHE: an identical (top keys, params, tech) signature returns the
+        cached order with zero LLM traffic.
+      - BUDGET: at PRAETOR_HARUSPEX_MAX_PER_DOMAIN calls the re-rank is
+        skipped and the deterministic order stands.
+      - CONFIDENCE: when the deterministic top-1 opens with a wide gap
+        (2x class value, or targeted vs unconstrained next), the re-rank
+        cannot improve the answer — skip the round-trip.
+
     Fail-open: if Haruspex is off or errors, the deterministic order stands.
     """
     ordered = prioritise(knowledge, targets, tech_stack, domain=domain)
     if budget <= 0 or len(ordered) <= 1:
+        return ordered
+
+    from praetor.tools.scan import _haruspex_budget as hb
+
+    top = ordered[:budget]
+    rest = ordered[budget:]
+    top_keys = [kb.get("category", "") for kb in top]
+
+    # Guard 1: cache. Same (domain, keys, params, tech) → prior order.
+    cached = hb.cached_order(domain, top_keys, targets, tech_stack)
+    if cached is not None:
+        hb.record_skip(domain, "cache")
+        key_order = {k: i for i, k in enumerate(cached)}
+        top_cached = sorted(top, key=lambda kb: key_order.get(kb.get("category", ""), 999))
+        return top_cached + rest
+
+    # Guard 2: per-domain call cap exhausted.
+    if hb.is_budget_exceeded(domain):
+        hb.record_skip(domain, "budget")
+        return ordered
+
+    # Guard 3: deterministic sort already decisive.
+    if hb.should_skip_by_confidence(top):
+        hb.record_skip(domain, "confidence")
         return ordered
 
     try:
@@ -338,9 +372,6 @@ async def prioritise_with_haruspex(
         cfg = resolve_decision()
         if cfg.tier == "off":
             return ordered
-
-        top = ordered[:budget]
-        rest = ordered[budget:]
 
         target_desc = ", ".join(
             f"{t.get('parameter', '?')} on {t.get('endpoint', '?')}"
@@ -358,6 +389,8 @@ async def prioritise_with_haruspex(
         ranked = await rank_relevant(state, items, cfg=cfg)
         key_order = {r["key"]: i for i, r in enumerate(ranked)}
         top_reranked = sorted(top, key=lambda kb: key_order.get(kb.get("category", ""), 999))
+        final_order = [kb.get("category", "") for kb in top_reranked]
+        hb.record_call(domain, top_keys, targets, tech_stack, final_order)
         return top_reranked + rest
     except Exception:
         return ordered
