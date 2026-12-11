@@ -34,6 +34,7 @@ from . import (
     program_policy,
     save_load,
     skill_sign_tool,
+    sourcing,
     test_journal,
 )
 from ._internals import (
@@ -77,6 +78,7 @@ def register(mcp: FastMCP) -> None:
     dashboard.register(mcp)    # serve_dashboard / stop_dashboard — localhost HTTP view
     skill_sign_tool.register(mcp)  # verify_skill_integrity / rebuild_skill_manifest
     kb_tune_tool.register(mcp) # propose_kb_patterns — self-improving KB proposal loop
+    sourcing.register(mcp)     # build_response_sourcing_graph — response-to-param BOLA/IDOR chains
     pii_scan.register(mcp)     # scan_response_for_pii — dynamic sensitive-data typing
 
 
