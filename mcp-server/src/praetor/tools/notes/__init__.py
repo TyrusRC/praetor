@@ -14,7 +14,7 @@ keeps resolving.
 
 from mcp.server.fastmcp import FastMCP
 
-from . import chain_proposer, explain_finding, explore_issue, export_junit, export_sarif, lock, poc_bundle, query, reconcile, repro_script, retest, save, triager_review, _screenshot_attach
+from . import chain_proposer, explain_finding, explore_issue, export_junit, export_sarif, lock, poc_bundle, query, reconcile, regression_export, repro_script, retest, save, triager_review, _screenshot_attach
 from ._helpers import (
     _dedupe_finding,
     _domain_from_endpoint,
@@ -57,4 +57,5 @@ def register(mcp: FastMCP):
     retest.register(mcp)
     lock.register(mcp)
     reconcile.register(mcp)
+    regression_export.register(mcp)
     _screenshot_attach.register(mcp)
