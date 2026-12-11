@@ -142,6 +142,10 @@ def register(mcp: FastMCP):
         if eq_err is not None:
             return eq_err
 
+        control_probe_err = _gates.control_probe_gate(vuln_type, evidence, override_set)
+        if control_probe_err is not None:
+            return control_probe_err
+
         # Reachability + real-exploit facts drive the CVSS environmental/threat
         # metrics (MAV / E) so an internal-only or IP-allowlisted finding scores
         # its true band instead of the internet-facing default. Stored on the
@@ -221,6 +225,9 @@ def register(mcp: FastMCP):
         )
         if eq_notice:
             result = f"{result}\n\n{eq_notice}"
+        control_probe_notice = _gates.control_probe_notice(vuln_type, evidence, override_set)
+        if control_probe_notice:
+            result = f"{result}\n\n{control_probe_notice}"
 
         # Post-save hooks: incremental graph + chain detection (G1 + G2).
         if resolved_domain:

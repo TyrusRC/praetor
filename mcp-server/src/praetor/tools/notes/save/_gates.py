@@ -424,6 +424,113 @@ def evidence_quality_gate(
     )
 
 
+# ── Control-probe gate (Escape/Cascade pattern) ──────────────────────────
+# Cascade sends a BASELINE attacker request (e.g. a negative-quantity cart
+# item) next to a CONTROL request (e.g. the same request with a positive
+# quantity) and reports a logic flaw only when the attacker input causes a
+# result the control does not. Without the control, an anomaly could be a
+# general bug, a flaky endpoint, or plain reflection -- not proof the flaw
+# tracks the attacker's specific input.
+LOGIC_FLAW_CONTROL_PROBE_CLASSES = {
+    "business_logic", "race_condition", "mass_assignment", "workflow_bypass",
+    "float_decimal_rounding", "line_item_mutation", "cross_transport_idor",
+    "idor",
+}
+
+
+def _control_probe_status(vuln_type: str, evidence, override_set: set) -> str | None:
+    """Return 'ok' / 'missing' / 'no_differential', or None if the gate does
+    not apply (wrong class, or operator overrode it)."""
+    canon_vuln = canonical(vuln_type)
+    if canon_vuln not in LOGIC_FLAW_CONTROL_PROBE_CLASSES:
+        return None
+    if "control_probe" in override_set:
+        return None
+
+    ev = evidence if isinstance(evidence, dict) else {}
+    control = ev.get("control_probe")
+    if not isinstance(control, dict) or not control:
+        return "missing"
+
+    reproductions = ev.get("reproductions") or []
+    attacker = (
+        reproductions[0]
+        if reproductions and isinstance(reproductions[0], dict)
+        else ev
+    )
+    attacker_status = attacker.get("status")
+    attacker_hash = attacker.get("body_hash")
+
+    if (
+        attacker_hash is not None
+        and control.get("status") == attacker_status
+        and control.get("body_hash") == attacker_hash
+    ):
+        return "no_differential"
+    return "ok"
+
+
+def control_probe_gate(vuln_type: str, evidence, override_set: set) -> str | None:
+    """Hard-reject the no-differential case only (Escape/Cascade control-probe
+    principle).
+
+    A logic-flaw class (business_logic, race_condition, mass_assignment,
+    workflow_bypass, float_decimal_rounding, line_item_mutation,
+    cross_transport_idor, idor) is reportable only when the attacker request
+    produces a result the benign control request does not. `evidence[
+    'control_probe']` carries the control result (`{proxy_history_index,
+    status, body_hash, note}`); `evidence['reproductions'][0]` (or `evidence`
+    itself) carries the attacker result it is compared against.
+
+    A MISSING control probe is not rejected here -- it is a WARN
+    (control_probe_notice), because the operator may still have independent
+    proof. Same status AND same body_hash on both sides means the anomaly is
+    generic, not specific to the attacker input, so that case hard-fails.
+    """
+    status = _control_probe_status(vuln_type, evidence, override_set)
+    if status != "no_differential":
+        return None
+
+    ev = evidence if isinstance(evidence, dict) else {}
+    control = ev.get("control_probe") or {}
+    reproductions = ev.get("reproductions") or []
+    attacker = (
+        reproductions[0]
+        if reproductions and isinstance(reproductions[0], dict)
+        else ev
+    )
+    return (
+        f"CONTROL-PROBE GATE (control_probe:no_differential): '{vuln_type}' shows "
+        "no differential between the attacker request and the benign control request.\n"
+        f"  Control:   status={control.get('status')} body_hash={control.get('body_hash')}\n"
+        f"  Attacker:  status={attacker.get('status')} body_hash={attacker.get('body_hash')}\n"
+        "  Same status and body means the anomaly is generic, not specific to the\n"
+        "  attacker input -- this does not prove the claimed logic flaw.\n"
+        "  Send a differential control probe (a benign variant of the same request)\n"
+        "  and show the two responses differ, or overrides=['control_probe:<reason>']."
+    )
+
+
+def control_probe_notice(vuln_type: str, evidence, override_set: set) -> str | None:
+    """Non-blocking WARN for a logic-flaw class saved with no control probe at
+    all. The save still succeeds; the gap is surfaced so the operator adds the
+    control before the report ships. Silences on overrides=['control_probe:...']."""
+    status = _control_probe_status(vuln_type, evidence, override_set)
+    if status == "missing":
+        return (
+            "NOTE (control_probe:missing): no benign control probe recorded for "
+            f"'{vuln_type}'. Per the Escape/Cascade control-probe principle, a "
+            "logic-flaw finding should show the attacker input produces a "
+            "DIFFERENT result than a benign variant (e.g. negative-quantity vs "
+            "positive-quantity cart item), not just an anomaly on its own. Add "
+            "evidence={'control_probe': {proxy_history_index, status, body_hash, "
+            "note}} and re-save, or silence with overrides=['control_probe:<reason>']."
+        )
+    if status == "ok":
+        return "NOTE (control_probe:ok): control probe differs from the attacker result."
+    return None
+
+
 def evidence_quality_notice(
     severity: str,
     poc_request: str,
