@@ -172,12 +172,31 @@ def _lane_of(name: str, tool) -> str:
     return tool_lane(name, module)
 
 
+def _sort_tool_manifest(tm) -> None:
+    """Reorder ``tm._tools`` by name so the tools/list response is stable.
+
+    Prompt-cache prefixes are keyed on the serialised manifest. Without a
+    stable order, lane promotion or restart shuffles tools and invalidates
+    the host's cache. Sorting alphabetically costs nothing at serve time
+    and lets the host reuse the prefix across sessions and across lane
+    promotions.
+    """
+    try:
+        ordered = {name: tm._tools[name] for name in sorted(tm._tools)}
+        tm._tools.clear()
+        tm._tools.update(ordered)
+    except Exception:
+        pass
+
+
 def apply_profile(mcp, profile: str) -> dict:
     """Gate tools not in `profile` OUT of the manifest — but keep them executable.
 
     Removed tools move to HIDDEN (still runnable via `run_tool` / re-advertisable via
     `promote_lane`), so gating shrinks the manifest without ever blocking a workflow.
-    Core tools are never gated. Idempotent given the same registered set.
+    Core tools are never gated. Idempotent given the same registered set. The
+    surviving manifest is sorted alphabetically before return — see
+    ``_sort_tool_manifest`` for the cache rationale.
     """
     global LAST_APPLIED
     enabled = resolve_lanes(profile)
@@ -191,6 +210,7 @@ def apply_profile(mcp, profile: str) -> dict:
             tm.remove_tool(name)
         else:
             kept += 1
+    _sort_tool_manifest(tm)
     LAST_APPLIED = {"profile": profile, "enabled_lanes": sorted(enabled),
                     "kept": kept, "removed": len(HIDDEN)}
     return LAST_APPLIED
@@ -223,6 +243,7 @@ def promote_lane(mcp, lane: str) -> list[str]:
             del HIDDEN[name]
             promoted.append(name)
     if promoted:
+        _sort_tool_manifest(tm)
         enabled = sorted(set(LAST_APPLIED["enabled_lanes"]) | {lane})
         LAST_APPLIED = {**LAST_APPLIED, "enabled_lanes": enabled,
                         "kept": len(tm._tools), "removed": len(HIDDEN)}
