@@ -18,7 +18,7 @@ from praetor.tools.scan import _probe_repair as PR
 
 
 def _run(coro):
-    return asyncio.get_event_loop().run_until_complete(coro)
+    return asyncio.new_event_loop().run_until_complete(coro)
 
 
 class ProbeRepairTest(unittest.TestCase):

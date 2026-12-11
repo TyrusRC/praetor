@@ -17,9 +17,19 @@ import os
 import tempfile
 from dataclasses import dataclass
 
-from praetor.tools.recon._common import _check_tool, _run_cmd, _find_tool
-
-from ._device import Device, DeviceError, _Backend
+from ._device import (
+    Device,
+    DeviceError,
+    _Backend,
+    _parse_idb_apps,
+    _parse_ideviceinfo,
+    _parse_ideviceinstaller_list,
+    _parse_ios_apps,
+    _parse_ios_info,
+)
+from . import _device as _d  # for module-attribute access of _check_tool / _run_cmd /
+                               # _find_tool so tests that mock.patch.object(_device, ...)
+                               # catch calls from inside this module.
 
 async def _wda_ensure(dev) -> "object":
     """Lazily import _wda (avoids a module-load cycle: _wda imports DeviceError
@@ -61,16 +71,16 @@ class IOSBackend(_Backend):
 
     async def _ios(self, dev, args, timeout=60):
         cmd = ["ios", *args, *self._target_flag(dev)]
-        return await _run_cmd(cmd, timeout=timeout, bypass_proxy=True)
+        return await _d._run_cmd(cmd, timeout=timeout, bypass_proxy=True)
 
     async def _idb(self, dev, args, timeout=60):
         cmd = ["idb", *args, *self._target_flag(dev)]
-        return await _run_cmd(cmd, timeout=timeout, bypass_proxy=True)
+        return await _d._run_cmd(cmd, timeout=timeout, bypass_proxy=True)
 
     async def _libimd(self, binary, dev, args, timeout=60):
         """Run a libimobiledevice CLI tool (`-u <udid>`, not go-ios's `--udid`)."""
         cmd = [binary, *(["-u", dev.id] if dev.id else []), *args]
-        return await _run_cmd(cmd, timeout=timeout, bypass_proxy=True)
+        return await _d._run_cmd(cmd, timeout=timeout, bypass_proxy=True)
 
     _WDA_KEY_MAP = {"HOME": "home"}  # WDA exposes no generic keycode injection (unlike adb's
     # `input keyevent`) -- only a handful of hardware actions. See WdaClient.home() NOTE.
@@ -131,18 +141,18 @@ class IOSBackend(_Backend):
             return False
 
     async def screenshot(self, dev, out_path):
-        if _check_tool("ios"):
+        if _d._check_tool("ios"):
             _o, err, rc = await self._ios(dev, ["screenshot", "--output", str(out_path)])
             if rc != 0:
                 await self._mount_ddi(dev)
                 _o, err, rc = await self._ios(dev, ["screenshot", "--output", str(out_path)])
             if rc == 0:
                 return
-        if _check_tool("idevicescreenshot"):
+        if _d._check_tool("idevicescreenshot"):
             _o, err, rc = await self._libimd("idevicescreenshot", dev, [str(out_path)])
             if rc == 0:
                 return
-        if _check_tool("idb"):
+        if _d._check_tool("idb"):
             _o, err, rc = await self._idb(dev, ["screenshot", str(out_path)])
             if rc == 0:
                 return
@@ -155,7 +165,7 @@ class IOSBackend(_Backend):
     async def device_info(self, dev):
         # Never raises: discovery already gave us dev.model/dev.os_version,
         # so a missing/failing tool just skips enrichment rather than failing.
-        if _check_tool("ios"):
+        if _d._check_tool("ios"):
             out, _err, rc = await self._ios(dev, ["info"])
             if rc == 0:
                 info = _parse_ios_info(out)
@@ -163,7 +173,7 @@ class IOSBackend(_Backend):
                     return {"model": info.get("DeviceName") or info.get("ProductType") or dev.model,
                             "os_version": info.get("ProductVersion") or dev.os_version,
                             "rooted_hint": None}
-        if _check_tool("ideviceinfo"):
+        if _d._check_tool("ideviceinfo"):
             out, _err, rc = await self._libimd("ideviceinfo", dev, [])
             if rc == 0:
                 info = _parse_ideviceinfo(out)
@@ -174,18 +184,18 @@ class IOSBackend(_Backend):
         return {"model": dev.model, "os_version": dev.os_version, "rooted_hint": None}
 
     async def app_list(self, dev, third_party_only):
-        if _check_tool("ios"):
+        if _d._check_tool("ios"):
             out, err, rc = await self._ios(dev, ["apps"])
             if rc != 0:
                 raise DeviceError(f"ios apps failed: {err.strip()}")
             return _parse_ios_apps(out, third_party_only)
-        if _check_tool("ideviceinstaller"):
+        if _d._check_tool("ideviceinstaller"):
             args = ["-l"] + (["-o", "list_user"] if third_party_only else [])
             out, err, rc = await self._libimd("ideviceinstaller", dev, args)
             if rc != 0:
                 raise DeviceError(f"ideviceinstaller failed: {err.strip()}")
             return _parse_ideviceinstaller_list(out)
-        if _check_tool("idb"):
+        if _d._check_tool("idb"):
             out, _err, rc = await self._idb(dev, ["list-apps", "--json"])
             return _parse_idb_apps(out, third_party_only)
         raise DeviceError("no iOS app-list tool found — install go-ios (`ios`) "
@@ -194,7 +204,7 @@ class IOSBackend(_Backend):
     async def app_control(self, dev, action, package):
         if action not in ("start", "stop", "info"):
             raise DeviceError(f"action {action!r} unsupported on iOS (start|stop|info)")
-        if _check_tool("ios"):
+        if _d._check_tool("ios"):
             if action == "start":
                 out, err, rc = await self._ios(dev, ["launch", package])
             elif action == "stop":
@@ -204,7 +214,7 @@ class IOSBackend(_Backend):
             if rc != 0:
                 raise DeviceError(f"ios {action} failed: {err.strip()}")
             return out
-        if _check_tool("idb"):
+        if _d._check_tool("idb"):
             if action == "start":
                 out, err, rc = await self._idb(dev, ["launch", package])
             elif action == "stop":
@@ -220,12 +230,12 @@ class IOSBackend(_Backend):
         # go-ios has no "open arbitrary URL" primitive; idb (SpringBoard-backed)
         # does. Prefer idb for a real deep-link open, else launch the owning
         # app by bundle id via go-ios (not a true URI open), else point at WDA.
-        if _check_tool("idb"):
+        if _d._check_tool("idb"):
             out, err, rc = await self._idb(dev, ["open", uri])
             if rc != 0:
                 raise DeviceError(f"idb open failed: {err.strip()}")
             return out
-        if _check_tool("ios"):
+        if _d._check_tool("ios"):
             if not package:
                 raise DeviceError("go-ios cannot open an arbitrary URI without a bundle id — "
                                   "pass package=<bundle_id> to launch the app, or install idb "
@@ -241,18 +251,18 @@ class IOSBackend(_Backend):
     # line-count tail like adb logcat -t. Upgrade path: stream + stop at N lines.
 
     async def logs(self, dev, filter_expr, lines):
-        if _check_tool("ios"):
+        if _d._check_tool("ios"):
             cmd = ["timeout", str(self._LOG_CAPTURE_SECS), "ios", "syslog", *self._target_flag(dev)]
-            out, err, rc = await _run_cmd(cmd, timeout=self._LOG_CAPTURE_SECS + 10, bypass_proxy=True)
+            out, err, rc = await _d._run_cmd(cmd, timeout=self._LOG_CAPTURE_SECS + 10, bypass_proxy=True)
             if rc not in (0, 124):
                 raise DeviceError(f"ios syslog failed: {err.strip()}")
-        elif _check_tool("idevicesyslog"):
+        elif _d._check_tool("idevicesyslog"):
             cmd = ["timeout", str(self._LOG_CAPTURE_SECS), "idevicesyslog",
                   *(["-u", dev.id] if dev.id else [])]
-            out, err, rc = await _run_cmd(cmd, timeout=self._LOG_CAPTURE_SECS + 10, bypass_proxy=True)
+            out, err, rc = await _d._run_cmd(cmd, timeout=self._LOG_CAPTURE_SECS + 10, bypass_proxy=True)
             if rc not in (0, 124):
                 raise DeviceError(f"idevicesyslog failed: {err.strip()}")
-        elif _check_tool("idb"):
+        elif _d._check_tool("idb"):
             out, _err, _rc = await self._idb(dev, ["log", "--", "show", "--last", "5m"], timeout=30)
         else:
             raise DeviceError("no iOS log tool found — install go-ios (`ios`) "
@@ -266,13 +276,13 @@ class IOSBackend(_Backend):
     async def pull(self, dev, remote, out_path, package=""):
         if not package:
             raise DeviceError("iOS pull needs package=<bundle_id> (app-sandbox file access)")
-        if _check_tool("ios"):
+        if _d._check_tool("ios"):
             _o, err, rc = await self._ios(dev, ["afc", "pull", "--container", package,
                                                 remote, str(out_path)], timeout=120)
             if rc != 0:
                 raise DeviceError(f"ios afc pull failed: {err.strip()}")
             return
-        if _check_tool("idb"):
+        if _d._check_tool("idb"):
             _o, err, rc = await self._idb(dev, ["file", "pull", "--bundle-id", package,
                                                 remote, str(out_path)], timeout=120)
             if rc != 0:
