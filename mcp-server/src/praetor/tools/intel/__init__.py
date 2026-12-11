@@ -30,6 +30,7 @@ from . import (
     freshness,
     header_profile,
     kb_tune_tool,
+    pii_scan,
     program_policy,
     save_load,
     skill_sign_tool,
@@ -76,6 +77,7 @@ def register(mcp: FastMCP) -> None:
     dashboard.register(mcp)    # serve_dashboard / stop_dashboard — localhost HTTP view
     skill_sign_tool.register(mcp)  # verify_skill_integrity / rebuild_skill_manifest
     kb_tune_tool.register(mcp) # propose_kb_patterns — self-improving KB proposal loop
+    pii_scan.register(mcp)     # scan_response_for_pii — dynamic sensitive-data typing
 
 
 __all__ = [
