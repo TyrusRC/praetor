@@ -19,6 +19,7 @@ from . import (
     hpp,
     id_monotonic,
     local_oob_tool,
+    multi_session_bola,
     race,
     race_lastbyte,
     race_singlepacket,
@@ -34,6 +35,7 @@ def register(mcp: FastMCP) -> None:
     auth_compare.register(mcp)
     comparer.register(mcp)
     auth_matrix.register(mcp)
+    multi_session_bola.register(mcp)
     race.register(mcp)
     hpp.register(mcp)
     id_monotonic.register(mcp)
