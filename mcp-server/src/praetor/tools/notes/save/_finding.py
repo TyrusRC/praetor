@@ -151,6 +151,18 @@ def register(mcp: FastMCP):
                 evidence.setdefault("network_exposure", network_exposure)
             if exploit_demonstrated:
                 evidence.setdefault("exploit_demonstrated", True)
+            # Compliance-mapping: fold standards IDs (WSTG/ASVS/CWE/CAPEC/PCI/NIST)
+            # for this vuln class into evidence["refs"] when the caller gave none.
+            # Lets reports render compliance tables without the operator hand-typing
+            # every mapping. See knowledge/compliance_map.json.
+            if not evidence.get("refs"):
+                try:
+                    from praetor.tools._compliance import refs_for_class
+                    _refs = refs_for_class(vuln_type)
+                    if _refs:
+                        evidence["refs"] = _refs
+                except Exception:
+                    pass
         cvss4_vector, cvss4_severity = cvss4_for_finding(
             vuln_type, evidence=evidence if isinstance(evidence, dict) else {},
             explicit_vector=cvss_vector,

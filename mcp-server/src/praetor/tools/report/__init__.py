@@ -22,6 +22,7 @@ from praetor.tools.report.builders import (
     build_limitations_section,
     build_methodology_section,
     build_standards_mapping,
+    build_compliance_matrix,
 )
 from praetor.tools.report.lifecycle import (
     HARD_DELETE_STATUSES,
@@ -75,6 +76,7 @@ def register(mcp: FastMCP):
         audience_norm = (audience or "client").strip().lower()
         internal = audience_norm == "internal"
         blue = audience_norm == "blue"
+        compliance = audience_norm == "compliance"
         # 1) Hard-delete false positives BEFORE loading.
         _kept, deleted_count = await purge_false_positives(domain)
 
@@ -139,6 +141,22 @@ def register(mcp: FastMCP):
             sections.append(build_executive_summary(findings, domain, profile, internal=internal))
 
         if format == "executive":
+            return "\n".join(sections)
+
+        if compliance:
+            # Compliance deliverable: executive summary + per-standard matrix,
+            # then one condensed finding block per entry. Strips killchain /
+            # methodology / detection pack sections to keep the audit artifact
+            # focused on standards coverage.
+            sections.append("")
+            sections.append(build_compliance_matrix(findings))
+            sections.append("")
+            sections.append("## Findings")
+            sections.append("")
+            for i, finding in enumerate(findings, 1):
+                sections.append(build_finding_section(finding, i, internal=False))
+            sections.append("")
+            sections.append(build_limitations_section())
             return "\n".join(sections)
 
         if format == "redteam":

@@ -1,0 +1,69 @@
+{
+  "_meta": {
+    "name": "compliance_map",
+    "description": "Map each canonical vuln_type to the standards items it satisfies. save_finding merges these into evidence.refs when the operator supplies no refs, so reports carry WSTG / ASVS / CWE / CAPEC / PCI / NIST / OWASP Top 10 mappings without hand-editing. Keep IDs valid per external catalogs (WSTG-*, V*.*, CWE-*, CAPEC-*, A##:YYYY, API##:YYYY, LLM##:YYYY, requirement numbers for PCI DSS v4.0.1, control IDs for NIST SP 800-53 Rev 5).",
+    "updated": "2026-12-11",
+    "source": "security-industry-standards-checklist catalogs and the OWASP, MITRE, PCI and NIST source documents"
+  },
+  "classes": {
+    "sqli": {
+      "owasp_top10": ["A03:2025"],
+      "api_top10": ["API10:2023"],
+      "wstg": ["WSTG-INPV-05", "WSTG-INPV-06"],
+      "asvs": ["V5.3.4", "V5.3.5"],
+      "cwe": ["CWE-89"],
+      "capec": ["CAPEC-66"],
+      "pci_dss": ["6.2.4"],
+      "nist_800_53": ["SI-10"]
+    },
+    "sqli_blind": {"owasp_top10":["A03:2025"],"wstg":["WSTG-INPV-05"],"asvs":["V5.3.4"],"cwe":["CWE-89"],"capec":["CAPEC-7"],"pci_dss":["6.2.4"]},
+    "sqli_time":  {"owasp_top10":["A03:2025"],"wstg":["WSTG-INPV-05"],"asvs":["V5.3.4"],"cwe":["CWE-89"],"capec":["CAPEC-7"]},
+    "sqli_error": {"owasp_top10":["A03:2025"],"wstg":["WSTG-INPV-05"],"asvs":["V5.3.4"],"cwe":["CWE-89","CWE-209"]},
+    "sqli_union": {"owasp_top10":["A03:2025"],"wstg":["WSTG-INPV-05"],"asvs":["V5.3.4"],"cwe":["CWE-89"],"capec":["CAPEC-66"]},
+    "nosql":      {"owasp_top10":["A03:2025"],"wstg":["WSTG-INPV-05"],"asvs":["V5.3.4"],"cwe":["CWE-943"],"capec":["CAPEC-66"]},
+    "ldap_injection":  {"owasp_top10":["A03:2025"],"wstg":["WSTG-INPV-06"],"cwe":["CWE-90"],"capec":["CAPEC-136"]},
+    "xpath_injection": {"owasp_top10":["A03:2025"],"wstg":["WSTG-INPV-09"],"cwe":["CWE-643"],"capec":["CAPEC-83"]},
+    "xslt_injection":  {"owasp_top10":["A03:2025"],"cwe":["CWE-91"]},
+    "ssi_injection":   {"owasp_top10":["A03:2025"],"wstg":["WSTG-INPV-08"],"cwe":["CWE-96"]},
+    "email_injection": {"owasp_top10":["A03:2025"],"cwe":["CWE-93"]},
+    "expression_injection": {"owasp_top10":["A03:2025"],"cwe":["CWE-917"],"capec":["CAPEC-242"]},
+
+    "xss": {"owasp_top10":["A03:2025"],"wstg":["WSTG-INPV-01","WSTG-INPV-02"],"asvs":["V5.3.3"],"cwe":["CWE-79"],"capec":["CAPEC-63"],"pci_dss":["6.2.4"]},
+    "xss_reflected": {"owasp_top10":["A03:2025"],"wstg":["WSTG-INPV-01"],"asvs":["V5.3.3"],"cwe":["CWE-79"],"capec":["CAPEC-591"],"pci_dss":["6.2.4"]},
+    "xss_dom": {"owasp_top10":["A03:2025"],"wstg":["WSTG-CLNT-01"],"asvs":["V5.3.3"],"cwe":["CWE-79"],"capec":["CAPEC-588"]},
+    "xss_stored":    {"owasp_top10":["A03:2025"],"wstg":["WSTG-INPV-02"],"asvs":["V5.3.3"],"cwe":["CWE-79"],"capec":["CAPEC-592"],"pci_dss":["6.2.4"]},
+
+    "rce": {"owasp_top10":["A03:2025","A08:2025"],"wstg":["WSTG-INPV-12"],"asvs":["V5.3.8"],"cwe":["CWE-77","CWE-78","CWE-94"],"capec":["CAPEC-248"],"pci_dss":["6.2.4"],"nist_800_53":["SI-10"]},
+
+    "ssrf": {"owasp_top10":["A10:2025"],"api_top10":["API7:2023"],"wstg":["WSTG-INPV-19"],"asvs":["V5.2.6"],"cwe":["CWE-918"],"capec":["CAPEC-664"]},
+
+    "idor": {"owasp_top10":["A01:2025"],"api_top10":["API1:2023","API3:2023"],"wstg":["WSTG-ATHZ-04"],"asvs":["V4.1.3"],"cwe":["CWE-639","CWE-285"],"capec":["CAPEC-1"]},
+    "broken_function_level_auth": {"owasp_top10":["A01:2025"],"api_top10":["API5:2023"],"wstg":["WSTG-ATHZ-02"],"asvs":["V4.1.1"],"cwe":["CWE-285"]},
+    "auth_bypass": {"owasp_top10":["A07:2025"],"wstg":["WSTG-ATHN-04"],"asvs":["V6.1.1"],"cwe":["CWE-287","CWE-306"]},
+    "ato": {"owasp_top10":["A07:2025"],"wstg":["WSTG-ATHN-03"],"cwe":["CWE-307","CWE-521"],"capec":["CAPEC-49"]},
+
+    "path_traversal": {"owasp_top10":["A01:2025"],"wstg":["WSTG-ATHZ-01"],"asvs":["V12.3.1"],"cwe":["CWE-22","CWE-23"],"capec":["CAPEC-126"]},
+
+    "cache_deception": {"owasp_top10":["A05:2025"],"wstg":["WSTG-INPV-15"],"cwe":["CWE-444"],"capec":["CAPEC-125"]},
+    "cors_no_creds":   {"owasp_top10":["A05:2025"],"wstg":["WSTG-CLNT-07"],"cwe":["CWE-346","CWE-942"]},
+    "open_redirect_no_chain": {"wstg":["WSTG-CLNT-04"],"cwe":["CWE-601"],"capec":["CAPEC-178"]},
+    "second_order": {"owasp_top10":["A03:2025"],"cwe":["CWE-74"]},
+
+    "info_disclosure":    {"owasp_top10":["A05:2025"],"wstg":["WSTG-INFO-05"],"cwe":["CWE-200"]},
+    "stack_trace":        {"owasp_top10":["A09:2025"],"wstg":["WSTG-ERRH-01"],"cwe":["CWE-209"]},
+    "version_disclosure": {"owasp_top10":["A05:2025"],"wstg":["WSTG-INFO-02"],"cwe":["CWE-200"]},
+    "user_enumeration":   {"owasp_top10":["A07:2025"],"wstg":["WSTG-IDNT-04"],"cwe":["CWE-203","CWE-204"]},
+
+    "missing_headers":   {"owasp_top10":["A05:2025"],"wstg":["WSTG-CONF-07"],"cwe":["CWE-693"]},
+    "referrer_policy":   {"cwe":["CWE-200"]},
+    "cookie_flags":      {"owasp_top10":["A05:2025"],"wstg":["WSTG-SESS-02"],"asvs":["V3.4.1","V3.4.2","V3.4.3"],"cwe":["CWE-614","CWE-1004"]},
+    "autocomplete":      {"wstg":["WSTG-ATHN-05"],"cwe":["CWE-200"]},
+    "tabnabbing":        {"cwe":["CWE-1022"]},
+    "mixed_content":     {"wstg":["WSTG-CRYP-03"],"cwe":["CWE-311"]},
+    "ssl_config":        {"owasp_top10":["A02:2025"],"wstg":["WSTG-CRYP-01"],"asvs":["V9.1.1"],"cwe":["CWE-326","CWE-327"],"pci_dss":["4.2.1"]},
+    "options_method":    {"wstg":["WSTG-CONF-06"],"cwe":["CWE-749"]},
+    "rate_limit_missing":{"owasp_top10":["A04:2025"],"api_top10":["API4:2023"],"wstg":["WSTG-ATHN-02"],"cwe":["CWE-307","CWE-770"]},
+    "spf":   {"cwe":["CWE-290"]},
+    "dmarc": {"cwe":["CWE-290"]}
+  }
+}

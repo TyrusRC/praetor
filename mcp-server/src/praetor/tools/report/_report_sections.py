@@ -139,6 +139,79 @@ def build_standards_mapping(findings: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def build_compliance_matrix(findings: list[dict]) -> str:
+    """Compliance-centric view: per-standard rollup of what each finding touches.
+
+    Draws refs from the finding's `evidence.refs` (auto-populated by save_finding
+    via compliance_map.json) and falls back to the framework_map table. The matrix
+    is the deliverable for an auditor who asks, 'what WSTG items did this touch?'
+    rather than a CVE list.
+    """
+    from praetor.tools._framework_map import framework_tags
+    try:
+        from praetor.tools._compliance import refs_for_class
+    except Exception:
+        refs_for_class = lambda _vt: {}
+
+    LABELS = {
+        "owasp_top10": "OWASP Top 10 (Web)",
+        "api_top10": "OWASP API Top 10",
+        "wstg": "OWASP WSTG",
+        "asvs": "OWASP ASVS 5.0",
+        "cwe": "CWE",
+        "capec": "CAPEC",
+        "pci_dss": "PCI DSS v4.0.1",
+        "nist_800_53": "NIST SP 800-53 Rev 5",
+    }
+    # standard-id -> list of (finding_id, title, severity)
+    coverage: dict[str, dict[str, list[tuple[str, str, str]]]] = {}
+    for i, f in enumerate(findings, 1):
+        fid = f.get("id") or f"F{i:03d}"
+        title = f.get("title") or f.get("vuln_type") or "(untitled)"
+        sev = (f.get("severity") or "INFO").upper()
+        vt = f.get("vuln_type") or f.get("vulnerability_type") or ""
+        ev = f.get("evidence") if isinstance(f.get("evidence"), dict) else {}
+        refs = (ev.get("refs") if isinstance(ev, dict) else None) or refs_for_class(vt)
+        if not refs:
+            fw = framework_tags(vt)
+            refs = {}
+            if fw.get("cwe"):
+                refs["cwe"] = [fw["cwe"]]
+            if fw.get("wstg"):
+                refs["wstg"] = [fw["wstg"]]
+            if fw.get("owasp"):
+                refs["owasp_top10"] = [fw["owasp"]]
+        for std_key, ids in refs.items():
+            if not isinstance(ids, list):
+                continue
+            label = LABELS.get(std_key, std_key.upper())
+            coverage.setdefault(label, {})
+            for sid in ids:
+                coverage[label].setdefault(sid, []).append((fid, title, sev))
+
+    lines = ["## Compliance Matrix", ""]
+    if not coverage:
+        lines.append("_No findings carry standards references. Fill `evidence.refs` or set `vuln_type` on each finding to populate this matrix._")
+        lines.append("")
+        return "\n".join(lines)
+    lines.append("Each standards item below is satisfied by at least one confirmed finding. Sort alphabetically within each standard.")
+    lines.append("")
+    for std_label in sorted(coverage.keys()):
+        items = coverage[std_label]
+        lines.append(f"### {std_label}")
+        lines.append("")
+        lines.append("| Standard item | Findings | Max severity |")
+        lines.append("|---|---|---|")
+        for sid in sorted(items.keys()):
+            rows = items[sid]
+            fids = ", ".join(sorted({fid for fid, _, _ in rows}))
+            sev_rank = {"CRITICAL": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1, "INFO": 0}
+            max_sev = max((s for _, _, s in rows), key=lambda x: sev_rank.get(x, 0))
+            lines.append(f"| `{sid}` | {fids} | {max_sev} |")
+        lines.append("")
+    return "\n".join(lines)
+
+
 def build_glossary(terms: dict[str, str] | None = None) -> str:
     """Glossary of technical terms for non-technical readers."""
     defaults = {
