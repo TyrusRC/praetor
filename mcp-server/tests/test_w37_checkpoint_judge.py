@@ -149,6 +149,54 @@ class CheckpointMergeTest(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
+# A2. checkpoint — testing_mode (hunting.md Rule 28)
+# ---------------------------------------------------------------------------
+class CheckpointTestingModeTest(unittest.TestCase):
+    DOMAIN = "w37-mode.test-throwaway.example"
+
+    def tearDown(self) -> None:
+        shutil.rmtree(_intel_dir() / _sanitized(self.DOMAIN), ignore_errors=True)
+
+    def test_default_is_hybrid(self):
+        from praetor.tools.intel.checkpoint import (
+            merge_checkpoint, load_checkpoint_data)
+        merge_checkpoint(self.DOMAIN, phase="recon")
+        d = load_checkpoint_data(self.DOMAIN)
+        self.assertEqual(d["testing_mode"], "hybrid")
+
+    def test_each_explicit_mode_accepted(self):
+        from praetor.tools.intel.checkpoint import (
+            merge_checkpoint, load_checkpoint_data)
+        for mode in ("black_box", "grey_box", "white_box", "hybrid"):
+            merge_checkpoint(self.DOMAIN, testing_mode=mode)
+            d = load_checkpoint_data(self.DOMAIN)
+            self.assertEqual(d["testing_mode"], mode)
+
+    def test_invalid_mode_rejected(self):
+        from praetor.tools.intel.checkpoint import merge_checkpoint
+        with self.assertRaises(ValueError):
+            merge_checkpoint(self.DOMAIN, testing_mode="red_box")
+
+    def test_persistence_round_trip(self):
+        from praetor.tools.intel.checkpoint import (
+            merge_checkpoint, load_checkpoint_data)
+        merge_checkpoint(self.DOMAIN, testing_mode="grey_box", phase="scan")
+        # Simulate a fresh read (new process would just re-read the file).
+        d = load_checkpoint_data(self.DOMAIN)
+        self.assertEqual(d["testing_mode"], "grey_box")
+        self.assertEqual(json.loads(self._path().read_text())["testing_mode"],
+                          "grey_box")
+        # A later write that doesn't touch testing_mode must not blank it.
+        merge_checkpoint(self.DOMAIN, phase="verify")
+        d2 = load_checkpoint_data(self.DOMAIN)
+        self.assertEqual(d2["testing_mode"], "grey_box")
+
+    def _path(self):
+        from praetor.tools.intel.checkpoint import _checkpoint_path
+        return _checkpoint_path(self.DOMAIN)
+
+
+# ---------------------------------------------------------------------------
 # B. completion_judge — gap assembly
 # ---------------------------------------------------------------------------
 class CompletionJudgeTest(unittest.TestCase):

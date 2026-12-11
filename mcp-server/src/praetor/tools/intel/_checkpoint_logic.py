@@ -15,6 +15,23 @@ from ._pipeline import validate_phase as _validate_phase
 _TASK_STATES = ("pending", "in_progress", "done", "blocked")
 _OPEN_STATES = ("pending", "in_progress", "blocked")  # anything not done
 
+# hunting.md Rule 28 — operator-declared testing mode. Defaults to "hybrid" when
+# unset so every checkpoint renders a mode even before the operator states one.
+TESTING_MODES = ("black_box", "grey_box", "white_box", "hybrid")
+DEFAULT_TESTING_MODE = "hybrid"
+
+
+def _validate_testing_mode(value: str) -> str:
+    """Return the normalised testing_mode or raise ValueError. "" leaves unchanged."""
+    v = (value or "").strip().lower()
+    if v == "":
+        return ""
+    if v not in TESTING_MODES:
+        raise ValueError(
+            f"invalid testing_mode {value!r}; expected one of {TESTING_MODES}"
+        )
+    return v
+
 
 def _checkpoint_path(domain: str) -> Path:
     """Canonical checkpoint location. Raises ValueError on path-traversal input."""
@@ -64,6 +81,7 @@ def merge_checkpoint(
     tasks: list[dict] | None = None,
     open_threads: list[str] | None = None,
     progress: dict | None = None,
+    testing_mode: str = "",
 ) -> dict:
     """Upsert the checkpoint. Returns the persisted dict (or {} on bad domain).
 
@@ -81,6 +99,11 @@ def merge_checkpoint(
         overwrites; `consecutive_no_progress` auto-increments while progress_made
         is False and resets to 0 when True — deterministic stall/loop detection
         that fires before the coarse '3 zero-delta rounds' heuristic.
+      - `testing_mode` (hunting.md Rule 28): black_box|grey_box|white_box|hybrid.
+        Overwrites only when a non-empty value is supplied; a fresh checkpoint
+        defaults to "hybrid" so the field always renders.
+
+    Raises ValueError if `testing_mode` is supplied and not one of TESTING_MODES.
     """
     if not domain:
         return {}
@@ -89,8 +112,13 @@ def merge_checkpoint(
     except ValueError:
         return {}
 
+    normalised_mode = _validate_testing_mode(testing_mode)
+
     data = load_checkpoint_data(domain)
     data.setdefault("domain", domain)
+    data.setdefault("testing_mode", DEFAULT_TESTING_MODE)
+    if normalised_mode:
+        data["testing_mode"] = normalised_mode
 
     if phase:
         try:
@@ -199,6 +227,7 @@ def _render(data: dict) -> str:
     lines = [
         f"CHECKPOINT {data.get('domain', '?')} | phase={data.get('phase', '?')} "
         f"round={data.get('round', '?')} | updated={data.get('updated_at', '?')}",
+        f"testing_mode: {data.get('testing_mode', DEFAULT_TESTING_MODE)}",
         f"objective: {data.get('objective', '(unset)')}",
         f"next_action: {data.get('next_action', '(none)')}",
         f"tasks: {len(tasks)} total, {len(open_tasks)} open, {len(done_ids)} done",
@@ -228,7 +257,8 @@ def _summary_line(data: dict) -> str:
     alert = stall_alert(data)
     return (
         f"checkpoint saved: {data.get('domain', '?')} | "
-        f"phase={data.get('phase', '?')} round={data.get('round', '?')} | "
+        f"phase={data.get('phase', '?')} round={data.get('round', '?')} "
+        f"mode={data.get('testing_mode', DEFAULT_TESTING_MODE)} | "
         f"tasks {len(tasks)} ({open_n} open), {len(threads)} thread(s) | "
         f"next: {data.get('next_action') or '(none)'}"
         + (f" | {alert}" if alert else "")

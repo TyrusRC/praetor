@@ -3,6 +3,7 @@
 import json
 
 from praetor.tools.intel import _intel_path
+from praetor.tools.intel._checkpoint_logic import load_checkpoint_data
 from praetor.tools.report.business_logic_gate import business_logic_gate
 
 # Default vuln-class universe for the coverage attestation. Matches the
@@ -43,12 +44,19 @@ def build_executive_summary(
             "",
         ]
 
+    checkpoint = load_checkpoint_data(domain)
+    testing_mode = checkpoint.get("testing_mode") if checkpoint else None
+
     lines += [
         "## Executive Summary",
         "",
         f"Security assessment of **{domain}** identified **{total} {noun}**.",
         "",
     ]
+
+    if testing_mode:
+        lines.append(f"Testing mode: {testing_mode.replace('_', '-').upper()}")
+        lines.append("")
 
     if by_sev:
         lines.append("| Severity | Count |")

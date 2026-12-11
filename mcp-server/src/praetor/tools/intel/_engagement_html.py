@@ -29,6 +29,7 @@ This module is the thin top-level renderer. The helpers live in sibling
 
 from __future__ import annotations
 
+from praetor.tools.intel._checkpoint_logic import load_checkpoint_data
 from praetor.tools.redteam._oplog import read_loot, read_oplog
 from praetor.tools.report._html import _CSS_DARK, markdown_to_html
 
@@ -119,9 +120,11 @@ def render_engagement_html(domain: str, graph: dict) -> str:
             f'<button class="tab{" active" if key == "graph" else ""}" '
             f'data-tab="{key}">{label}{cnt}</button>')
     nav = "".join(nav_parts)
+    testing_mode = load_checkpoint_data(domain).get("testing_mode") or "—"
     body = [f'<h1>{_esc(g.get("target") or domain)}</h1>',
             f'<div class="meta">Objective: {_esc(g.get("objective") or "—")} · '
-            f'Authorization: {_esc(g.get("authorization") or "—")}</div>',
+            f'Authorization: {_esc(g.get("authorization") or "—")} · '
+            f'Testing mode: {_esc(testing_mode)}</div>',
             _count_chips(counts),
             f'<div class="tabs">{nav}</div>']
     for key, _label in _TABS:

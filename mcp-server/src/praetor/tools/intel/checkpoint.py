@@ -29,6 +29,7 @@ def register(mcp: FastMCP) -> None:
         tasks: list[dict] | None = None,
         open_threads: list[str] | None = None,
         progress: dict | None = None,
+        testing_mode: str = "",
     ) -> str:
         """Upsert the engagement checkpoint for a domain (task ledger + next action).
 
@@ -60,14 +61,19 @@ def register(mcp: FastMCP) -> None:
                 stall_reason: str}. consecutive_no_progress auto-tracks; a STALL
                 alert surfaces in load_checkpoint when it's ≥2 or in_loop=True,
                 the deterministic trigger to pivot / convene the council.
+            testing_mode: black_box|grey_box|white_box|hybrid (hunting.md Rule 28).
+                Empty = leave unchanged. Defaults to "hybrid" on a fresh checkpoint.
         """
         if not domain:
             return err("domain is required.")
-        data = merge_checkpoint(
-            domain, phase=phase, round=round, next_action=next_action,
-            objective=objective, tasks=tasks, open_threads=open_threads,
-            progress=progress,
-        )
+        try:
+            data = merge_checkpoint(
+                domain, phase=phase, round=round, next_action=next_action,
+                objective=objective, tasks=tasks, open_threads=open_threads,
+                progress=progress, testing_mode=testing_mode,
+            )
+        except ValueError as exc:
+            return err(str(exc))
         if not data:
             return err(f"invalid domain {domain!r}.")
         return _summary_line(data)
