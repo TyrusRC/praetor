@@ -18,6 +18,15 @@ from ._internals import (
     _knowledge_version,
     _utcnow_iso,
 )
+from ._intel_state import (
+    SUMMARY_FINDING_FIELDS,
+    compute_findings_etag,
+    filter_since,
+    latest_updated_ts,
+    project_summary,
+    read_intel_state,
+    write_intel_state,
+)
 
 
 def register(mcp: FastMCP):
@@ -31,6 +40,8 @@ def register(mcp: FastMCP):
         status_filter: str = "",
         chain_with_open: bool = False,
         fields: str = "",
+        summary_only: bool = False,
+        since_ts: str = "",
     ) -> str:
         """Load persistent target intelligence for a domain.
 
@@ -47,6 +58,13 @@ def register(mcp: FastMCP):
             sort_by: For findings — 'severity' (CRITICAL>HIGH>MEDIUM>LOW>INFO) or 'recency' (newest first).
             status_filter: For findings — comma-separated statuses to keep (e.g. 'confirmed,suspected'). Empty = all.
             chain_with_open: For findings — only return findings whose status is suspected/confirmed (chain-relevant).
+            summary_only: If True, project findings to a minimal shape (id, title,
+                severity, status, vuln_type, endpoint, updated_at). ~85 percent
+                cheaper than full objects. Overrides ``fields`` when both are set.
+            since_ts: Delta-sync filter — drop findings whose ``updated_at`` /
+                ``last_updated`` / ``created`` timestamp is not greater than this.
+                Pair with ``_meta.next_since_ts`` from a prior call to poll
+                incrementally. Items with no timestamp always pass through.
         """
         dir_path = _intel_path(domain)
         try:
@@ -119,6 +137,9 @@ def register(mcp: FastMCP):
         # ── R24: filter + sort + paginate findings/endpoints/coverage ──
         if category == "findings":
             findings = data.get("findings", []) or []
+            data["_meta"]["intel_etag"] = compute_findings_etag(cat_path)
+            if since_ts:
+                findings = filter_since(findings, since_ts)
             if chain_with_open:
                 findings = [f for f in findings if f.get("status", "") in ("suspected", "confirmed")]
             if status_filter:
@@ -137,11 +158,27 @@ def register(mcp: FastMCP):
                 findings = findings[offset:offset + limit]
                 data["_meta"]["offset"] = offset
                 data["_meta"]["limit"] = limit
-            if fields:
+            if summary_only:
+                findings = project_summary(findings)
+                data["_meta"]["summary_only"] = True
+            elif fields:
                 keep = [f.strip() for f in fields.split(",") if f.strip()]
                 findings = [{k: f.get(k) for k in keep if k in f} for f in findings]
                 data["_meta"]["projected_fields"] = keep
+            data["_meta"]["next_since_ts"] = latest_updated_ts(findings)
             data["findings"] = findings
+            try:
+                write_intel_state(
+                    dir_path,
+                    {
+                        **read_intel_state(dir_path),
+                        "findings_etag": data["_meta"]["intel_etag"],
+                        "findings_next_since_ts": data["_meta"]["next_since_ts"],
+                        "last_load": _utcnow_iso(),
+                    },
+                )
+            except Exception:
+                pass
         elif category in ("endpoints", "coverage") and limit > 0:
             key = "endpoints" if category == "endpoints" else "entries"
             items = data.get(key, []) or []
