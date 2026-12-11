@@ -68,11 +68,16 @@ _tier((
     "rate_limit", "version_disclosure",
 ), 0)
 
-_DEFAULT_VALUE = 2
+# Unknown-class default sits ABOVE the noise tier (headers/TLS/cookies at 0)
+# so a KB file added without an explicit tier entry is probed before recon
+# output. Most new KB classes are emerging authz / injection families — a new
+# file silently dropping below XSS was the common failure mode here.
+_DEFAULT_VALUE = 4
 
 
 def class_value(category: str) -> int:
-    """Impact tier for a knowledge category. Unknown classes sit mid-table."""
+    """Impact tier for a knowledge category. Unknown classes sit above the
+    recon-output tier (headers/TLS)."""
     cat = (category or "").lower()
     if cat in _CLASS_VALUE:
         return _CLASS_VALUE[cat]
@@ -132,36 +137,150 @@ def score_entry(kb: dict, params: set[str], tech: set[str]) -> tuple[int, int, s
 
 
 def target_tech_stack(domain: str) -> list[str]:
-    """Detected tech for a domain from saved recon, or [] when unknown.
+    """Detected tech for a domain from saved recon, or a header fallback.
 
-    Best-effort: an unknown stack costs ranking precision, never correctness —
-    tech_match only ever raises a score, so a missing profile leaves the
-    parameter-name signal to do the work.
+    Primary source: `profile.json.tech_stack` populated by discover_attack_surface.
+    Fallback: when recon has not run yet, infer a quick stack from the most recent
+    proxy history response headers (`Server`, `X-Powered-By`, `Via`, `X-AspNet-*`
+    and Set-Cookie prefixes). The fallback is deliberately coarse — it only ever
+    raises a score, never lowers one, so a wrong guess costs ranking precision,
+    not correctness.
     """
     if not domain:
         return []
     try:
         import json
-
         from praetor.tools.intel import _intel_path
-
         path = _intel_path(domain) / "profile.json"
+        if path.exists():
+            profile = json.loads(path.read_text(encoding="utf-8"))
+            stack = profile.get("tech_stack") or []
+            if isinstance(stack, list) and stack:
+                return [str(t) for t in stack]
+    except Exception:
+        pass
+    return _tech_from_recent_headers(domain)
+
+
+def _tech_from_recent_headers(domain: str) -> list[str]:
+    """Coarse tech hint from the response headers of the last few history
+    entries for `domain`. Pure-local read, no HTTP I/O."""
+    try:
+        import json
+        from praetor.tools.intel import _intel_path
+        path = _intel_path(domain) / "headers_recent.json"
         if not path.exists():
             return []
-        profile = json.loads(path.read_text(encoding="utf-8"))
-        stack = profile.get("tech_stack") or []
-        return [str(t) for t in stack] if isinstance(stack, list) else []
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, list):
+            return []
     except Exception:
         return []
+    tech: set[str] = set()
+    _MAP = {
+        "nginx": "nginx", "apache": "apache", "iis": "iis",
+        "cloudflare": "cloudflare", "akamai": "akamai",
+        "asp.net": "aspnet", "aspnet": "aspnet", "x-aspnet": "aspnet",
+        "php": "php", "express": "express", "node": "nodejs",
+        "django": "django", "laravel": "laravel", "rails": "rails",
+        "spring": "spring", "tomcat": "tomcat", "nuxt": "nuxt",
+        "sveltekit": "sveltekit", "next.js": "nextjs", "nextjs": "nextjs",
+        "wordpress": "wordpress", "drupal": "drupal", "joomla": "joomla",
+        "jsessionid": "java", "phpsessid": "php", "connect.sid": "express",
+        "csrftoken": "django", "_rails_session": "rails",
+    }
+    for entry in data[-20:]:
+        if not isinstance(entry, dict):
+            continue
+        for h, v in (entry.get("headers") or {}).items():
+            blob = f"{h}:{v}".lower()
+            for needle, tag in _MAP.items():
+                if needle in blob:
+                    tech.add(tag)
+    return sorted(tech)
 
 
-def prioritise(knowledge: list[dict], targets: list[dict], tech_stack=None) -> list[dict]:
+def _domain_override(domain: str | None) -> tuple[dict[str, int], set[str]]:
+    """Per-engagement KB priority override.
+
+    Lives at `.burp-intel/<domain>/kb_priority.json`:
+        {"boost": {"web_llm": 6, "ai_prompt_injection": 6}, "suppress": ["clickjacking"]}
+    `boost` raises the (targeting + class_value) sort key by the value supplied
+    (clamped 1..10). `suppress` forces the entry to the bottom. Grow-agent may
+    write this when it fingerprints an unusual stack; the operator may also
+    author it by hand. Fail-open: a missing or malformed file leaves scoring
+    untouched.
+    """
+    if not domain:
+        return {}, set()
+    try:
+        import json
+        from praetor.tools.intel import _intel_path
+        p = _intel_path(domain) / "kb_priority.json"
+        if not p.exists():
+            return {}, set()
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return {}, set()
+    boost = {}
+    for k, v in (data.get("boost") or {}).items():
+        try:
+            n = int(v)
+        except (TypeError, ValueError):
+            continue
+        boost[str(k).lower()] = max(1, min(10, n))
+    suppress = {str(x).lower() for x in (data.get("suppress") or [])}
+    return boost, suppress
+
+
+def _findings_feedback(domain: str | None) -> dict[str, int]:
+    """Count confirmed findings per canonical vuln class on this domain.
+
+    A domain with two or more confirmed SQLi findings almost always has more
+    SQLi to find, so the next probe round promotes `sqli` and its split files
+    (`sqli_blind`, `sqli_engines`). Returns {category: hit_count}.
+    """
+    if not domain:
+        return {}
+    try:
+        import json
+        from praetor.tools.intel import _intel_path
+        p = _intel_path(domain) / "findings.json"
+        if not p.exists():
+            return {}
+        data = json.loads(p.read_text(encoding="utf-8")) or {}
+    except Exception:
+        return {}
+    counts: dict[str, int] = {}
+    try:
+        from praetor.tools._vuln_class import canonical
+    except Exception:
+        canonical = lambda x: (x or "").lower()  # noqa: E731
+    for f in data.get("findings") or []:
+        if not isinstance(f, dict):
+            continue
+        if (f.get("status") or "").lower() != "confirmed":
+            continue
+        vt = canonical(f.get("vuln_type") or "")
+        if vt:
+            counts[vt] = counts.get(vt, 0) + 1
+    return counts
+
+
+def prioritise(
+    knowledge: list[dict], targets: list[dict], tech_stack=None,
+    domain: str | None = None,
+) -> list[dict]:
     """Reorder knowledge files most-relevant-first for this set of targets.
 
     Scored against the union of the targets' parameters. Per-target ordering
     would be sharper, but the orchestrator takes one list for the whole call and
     skips contexts whose `param_match` misses the parameter it is currently on —
     so a file ranked high for one target costs nothing on the others.
+
+    When `domain` is given, per-engagement overrides and confirmed-finding
+    feedback also influence the sort — classes with prior hits on this target
+    rise, suppressed classes sink.
     """
     params = {
         str(t.get("parameter") or "").lower()
@@ -169,7 +288,31 @@ def prioritise(knowledge: list[dict], targets: list[dict], tech_stack=None) -> l
         if isinstance(t, dict) and t.get("parameter")
     }
     tech = {str(t).lower() for t in (tech_stack or [])}
-    return sorted(knowledge, key=lambda kb: score_entry(kb, params, tech), reverse=True)
+    boost, suppress = _domain_override(domain)
+    feedback = _findings_feedback(domain)
+
+    def _key(kb: dict) -> tuple:
+        cat = (kb.get("category") or "").lower()
+        targeting, value, cat_name = score_entry(kb, params, tech)
+        if cat in suppress:
+            return (-99, -99, cat_name)
+        extra = 0
+        # Per-domain boost: operator / grow-agent decision.
+        if cat in boost:
+            extra += boost[cat]
+        # Findings feedback: ≥2 confirmed hits on this class, +2; 1 hit, +1.
+        # Also match on the `category` prefix so sqli → sqli_blind boosts.
+        hits = feedback.get(cat, 0)
+        for base, count in feedback.items():
+            if cat.startswith(base + "_"):
+                hits = max(hits, count)
+        if hits >= 2:
+            extra += 2
+        elif hits == 1:
+            extra += 1
+        return (targeting, value + extra, cat_name)
+
+    return sorted(knowledge, key=_key, reverse=True)
 
 
 async def prioritise_with_haruspex(
@@ -186,7 +329,7 @@ async def prioritise_with_haruspex(
     moves up. Entries beyond the budget stay in their deterministic order.
     Fail-open: if Haruspex is off or errors, the deterministic order stands.
     """
-    ordered = prioritise(knowledge, targets, tech_stack)
+    ordered = prioritise(knowledge, targets, tech_stack, domain=domain)
     if budget <= 0 or len(ordered) <= 1:
         return ordered
 

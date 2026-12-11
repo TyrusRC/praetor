@@ -195,7 +195,7 @@ def register(mcp: FastMCP) -> None:
         # contexts match every parameter and were spending the whole budget
         # before any parameter-specific class was reached.
         tech = target_tech_stack(domain)
-        knowledge = await prioritise_with_haruspex(knowledge, targets, tech)
+        knowledge = await prioritise_with_haruspex(knowledge, targets, tech, domain=domain)
         # prioritise_with_haruspex falls back to deterministic ordering if
         # the decision engine is off or unreachable.
 
