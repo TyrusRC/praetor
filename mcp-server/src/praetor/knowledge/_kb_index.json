@@ -743,6 +743,19 @@
     "is_reference_only": false
   },
   {
+    "category": "compliance_map",
+    "file": "compliance_map.json",
+    "description": "",
+    "owasp_id": "",
+    "cwe_ids": [],
+    "chains_with": [],
+    "prerequisites": [],
+    "tech_stack": [],
+    "top_severity": "",
+    "context_count": 0,
+    "is_reference_only": false
+  },
+  {
     "category": "content_type_confusion",
     "file": "content_type_confusion.json",
     "description": "",

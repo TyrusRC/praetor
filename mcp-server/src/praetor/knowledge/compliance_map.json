@@ -64,6 +64,29 @@
     "options_method":    {"wstg":["WSTG-CONF-06"],"cwe":["CWE-749"]},
     "rate_limit_missing":{"owasp_top10":["A04:2025"],"api_top10":["API4:2023"],"wstg":["WSTG-ATHN-02"],"cwe":["CWE-307","CWE-770"]},
     "spf":   {"cwe":["CWE-290"]},
-    "dmarc": {"cwe":["CWE-290"]}
+    "dmarc": {"cwe":["CWE-290"]},
+
+    "xxe": {"owasp_top10":["A05:2025"],"wstg":["WSTG-INPV-07"],"asvs":["V5.5.2"],"cwe":["CWE-611","CWE-776"],"capec":["CAPEC-221"],"pci_dss":["6.2.4"]},
+    "ssti": {"owasp_top10":["A03:2025"],"wstg":["WSTG-INPV-18"],"asvs":["V5.2.5"],"cwe":["CWE-94","CWE-1336"],"capec":["CAPEC-242"],"pci_dss":["6.2.4"]},
+    "deserialization": {"owasp_top10":["A08:2025"],"wstg":["WSTG-BUSL-09"],"asvs":["V5.5.1","V5.5.3"],"cwe":["CWE-502"],"capec":["CAPEC-586"],"pci_dss":["6.2.4"],"nist_800_53":["SI-10"]},
+    "prototype_pollution": {"owasp_top10":["A03:2025"],"cwe":["CWE-1321"],"capec":["CAPEC-77"]},
+    "oauth": {"owasp_top10":["A07:2025"],"api_top10":["API2:2023"],"wstg":["WSTG-ATHN-09"],"asvs":["V2.1.11","V51.1.1"],"cwe":["CWE-346","CWE-601","CWE-863"],"capec":["CAPEC-593"]},
+    "jwt": {"owasp_top10":["A02:2025","A07:2025"],"api_top10":["API2:2023"],"wstg":["WSTG-SESS-10"],"asvs":["V3.5.3","V9.2.3"],"cwe":["CWE-287","CWE-327","CWE-345"],"capec":["CAPEC-593"]},
+    "saml": {"owasp_top10":["A07:2025"],"wstg":["WSTG-INPV-11"],"asvs":["V51.2.2"],"cwe":["CWE-287","CWE-347"],"capec":["CAPEC-479"]},
+    "websocket": {"owasp_top10":["A05:2025"],"wstg":["WSTG-CLNT-10","WSTG-CLNT-11"],"asvs":["V13.5.1"],"cwe":["CWE-345","CWE-1385"],"capec":["CAPEC-593"]},
+    "cache_poisoning": {"owasp_top10":["A04:2025"],"wstg":["WSTG-INPV-18"],"cwe":["CWE-349","CWE-444"],"capec":["CAPEC-141"]},
+    "host_header": {"owasp_top10":["A05:2025"],"wstg":["WSTG-CONF-07"],"cwe":["CWE-644"],"capec":["CAPEC-510"]},
+    "access_control": {"owasp_top10":["A01:2025"],"api_top10":["API1:2023","API5:2023"],"wstg":["WSTG-ATHZ-02"],"asvs":["V4.1.1","V4.1.2","V4.1.3"],"cwe":["CWE-284","CWE-285","CWE-862"],"capec":["CAPEC-122"],"pci_dss":["7.2.1","7.3.1"],"nist_800_53":["AC-3","AC-6"]},
+    "graphql": {"owasp_top10":["A03:2025","A04:2025"],"api_top10":["API4:2023","API10:2023"],"cwe":["CWE-20","CWE-285","CWE-770"],"capec":["CAPEC-248"]},
+    "ai_prompt_injection": {"owasp_top10":["A03:2025"],"cwe":["CWE-74","CWE-1427"],"capec":["CAPEC-248"]},
+    "business_logic": {"owasp_top10":["A04:2025"],"api_top10":["API6:2023"],"wstg":["WSTG-BUSL-01","WSTG-BUSL-02","WSTG-BUSL-03"],"asvs":["V11.1.1","V11.1.2"],"cwe":["CWE-840","CWE-841"],"capec":["CAPEC-74"]},
+    "file_upload": {"owasp_top10":["A04:2025"],"wstg":["WSTG-BUSL-09"],"asvs":["V12.2.1","V12.5.2"],"cwe":["CWE-434","CWE-646"],"capec":["CAPEC-650"]},
+    "cors": {"owasp_top10":["A05:2025"],"wstg":["WSTG-CLNT-07"],"asvs":["V14.5.3"],"cwe":["CWE-346","CWE-942"],"capec":["CAPEC-141"]},
+    "clickjacking": {"wstg":["WSTG-CLNT-09"],"asvs":["V14.4.7"],"cwe":["CWE-1021"],"capec":["CAPEC-103"]},
+    "mass_assignment": {"api_top10":["API3:2023","API6:2023"],"wstg":["WSTG-INPV-20"],"cwe":["CWE-915"],"capec":["CAPEC-137"]},
+    "csrf": {"owasp_top10":["A01:2025"],"wstg":["WSTG-SESS-05"],"asvs":["V4.2.2","V14.4.2"],"cwe":["CWE-352"],"capec":["CAPEC-62"],"pci_dss":["6.2.4"]},
+    "race_condition": {"owasp_top10":["A04:2025"],"api_top10":["API6:2023"],"wstg":["WSTG-BUSL-05"],"asvs":["V11.1.6"],"cwe":["CWE-362","CWE-367"],"capec":["CAPEC-26"]},
+    "request_smuggling": {"owasp_top10":["A04:2025"],"wstg":["WSTG-INPV-16"],"cwe":["CWE-444"],"capec":["CAPEC-33"]},
+    "cross_transport_idor": {"api_top10":["API1:2023"],"cwe":["CWE-284","CWE-639"],"capec":["CAPEC-122"]}
   }
 }

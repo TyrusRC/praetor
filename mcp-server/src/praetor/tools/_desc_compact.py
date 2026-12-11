@@ -21,6 +21,9 @@ MAX_COMPACT_LEN = 80
 COMPACT_DESCRIPTIONS: dict[str, str] = {
     # Scanning + probing
     "auto_probe": "Knowledge-driven vuln sweep across captured endpoints.",
+    "list_knowledge": "List KB categories; filter by tech, chains_from, min_severity.",
+    "search_knowledge": "BM25 search across KB descriptions and craft guidance.",
+    "get_knowledge": "Fetch a KB category's full contexts and payloads.",
     "run_vigil": "Full-coverage web DAST + WSTG checks — default first call.",
     "run_groma": "Network port scan + CVE check — default first call.",
     "scan_url": "Burp Pro active scan on a single URL.",
