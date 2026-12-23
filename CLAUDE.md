@@ -345,6 +345,19 @@ strategic-advisor escalation. When the running session is Sonnet/Haiku, hunting.
 governs when to stop guessing and escalate a strategic decision (not a tactical tool call) to
 Opus, either via a commander or a one-off `Agent(model="opus")` advisor, before acting.
 
+## Model Tier Selection (operator default)
+
+Use Sonnet as the main model for operator tasks. This keeps token cost down. It also
+pushes Sonnet to research and reason through a step, not skip it.
+
+- Use Sonnet for the main operator task. This is the default tier.
+- Use Haiku for an easy task. An easy task has no high reasoning need. Examples: simple
+  formatting, simple data extraction, a routine probe replay.
+- Use Opus only for complex reasoning or brainstorm work. Do not use Opus as a general
+  upgrade. This rule stacks on Rule 33 in `hunting.md`. Rule 33 already pins the
+  `pentest-commander` and `redteam-commander` agents to Opus for strategic escalation
+  (stuck after 3 rounds, zero MEDIUM+ findings, an ambiguous call, a circuit breaker).
+
 ## Adding Features
 
 - **MCP tool**: extend a module in `.../tools/`, decorate `@mcp.tool()`, register in that module's `register(mcp)`, import in `server.py`.
