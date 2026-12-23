@@ -7,7 +7,11 @@ Submodules:
   - platforms  : HackerOne / Bugcrowd / Intigriti / Immunefi templates
 """
 
+import hashlib
+import importlib.metadata
+import json
 from datetime import datetime, timezone
+from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
 
@@ -37,6 +41,24 @@ from praetor.tools.report import completion_judge  # noqa: F401 — W37-B: binds
 from praetor.tools.report._attack_map import build_attack_map_section
 from praetor.tools.report._html import markdown_to_html, wrap_html
 from praetor.tools.workspace import ensure_workspace
+
+
+def _sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _sha256_file(path: Path) -> str | None:
+    try:
+        return _sha256_bytes(path.read_bytes())
+    except OSError:
+        return None
+
+
+def _praetor_version() -> str:
+    try:
+        return importlib.metadata.version("praetor")
+    except importlib.metadata.PackageNotFoundError:
+        return "unknown"
 
 
 def register(mcp: FastMCP):
@@ -267,6 +289,13 @@ def register(mcp: FastMCP):
         unlocks each objective still out of reach. Written to
         `.burp-intel/<domain>/reports/<domain>-report.html`.
 
+        Also writes a `.manifest.json` sidecar next to the HTML file: a
+        SHA-256 of the report bytes plus the SHA-256 of the findings.json it
+        was built from, so a later `verify_report_bundle` call can detect
+        whether either file changed after export (tamper-EVIDENCE — the
+        manifest is a plain file on the same disk, not cryptographically
+        signed; it proves nothing to a party who does not trust this host).
+
         Args:
             domain: Target domain.
             format: pentest (default) / redteam / executive / findings.
@@ -285,13 +314,121 @@ def register(mcp: FastMCP):
                  f"Assessment — {domain}")
         html_doc = wrap_html(title, markdown_to_html(md))
         safe = "".join(c if c.isalnum() or c in ".-_" else "_" for c in domain) or "target"
-        out = ensure_workspace(domain)["reports"] / f"{safe}-report.html"
+        workspace = ensure_workspace(domain)
+        out = workspace["reports"] / f"{safe}-report.html"
         try:
             out.write_text(html_doc, encoding="utf-8")
         except OSError as exc:
             return f"Error writing HTML report: {exc}"
-        return (f"Wrote {out} ({len(html_doc)} bytes). Open in a browser — the "
-                "Attack Path Map & Next Steps renders via mermaid.js.")
+
+        findings_path = workspace["root"] / "findings.json"
+        manifest = {
+            "domain": domain,
+            "format": format,
+            "audience": audience,
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "praetor_version": _praetor_version(),
+            "report_file": out.name,
+            "report_sha256": _sha256_bytes(html_doc.encode("utf-8")),
+            "source_findings_file": str(findings_path) if findings_path.exists() else None,
+            "source_findings_sha256": _sha256_file(findings_path) if findings_path.exists() else None,
+        }
+        manifest_path = out.with_name(out.name + ".manifest.json")
+        try:
+            manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        except OSError as exc:
+            return f"Wrote {out} but failed to write tamper-evidence manifest: {exc}"
+
+        return (f"Wrote {out} ({len(html_doc)} bytes) and {manifest_path.name}. "
+                "Open the HTML in a browser — the Attack Path Map & Next Steps "
+                "renders via mermaid.js. Check later with verify_report_bundle "
+                "to confirm neither file changed since export.")
+
+    @mcp.tool()
+    async def verify_report_bundle(domain: str, report_filename: str = "") -> str:
+        """Tamper-evidence check for a report exported by export_report_html.
+
+        Recomputes SHA-256 over the exported HTML report and the findings.json
+        it was built from, and compares both against the manifest written at
+        export time. A mismatch means the file changed after export — the
+        report text, the underlying findings, or both.
+
+        This is tamper-EVIDENCE (detects a change after the fact), not
+        tamper-PREVENTION or non-repudiation: the manifest is a plain JSON
+        file on this same host, so anyone with write access to it could edit
+        the manifest and the files together. For a chain of custody that
+        holds up to a party who does not trust this host, GPG-sign the
+        manifest file separately and keep that signature (and ideally the
+        manifest itself) somewhere this host cannot rewrite.
+
+        Args:
+            domain: Target domain.
+            report_filename: report file name under reports/ (default:
+                '<domain>-report.html', matching export_report_html's default
+                naming).
+        """
+        safe = "".join(c if c.isalnum() or c in ".-_" else "_" for c in domain) or "target"
+        workspace = ensure_workspace(domain)
+        report_path = workspace["reports"] / (report_filename or f"{safe}-report.html")
+        manifest_path = report_path.with_name(report_path.name + ".manifest.json")
+
+        if not manifest_path.exists():
+            return (f"No manifest at {manifest_path} — this report was not "
+                     "exported via export_report_html, or predates this feature. "
+                     "Nothing to verify against.")
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            return f"Error reading manifest {manifest_path}: {exc}"
+
+        lines = [
+            f"# Tamper-evidence check — {report_path.name}",
+            f"Exported: {manifest.get('generated_at', '?')} "
+            f"(praetor {manifest.get('praetor_version', '?')})",
+            "",
+        ]
+        intact = True
+
+        if not report_path.exists():
+            lines.append(f"[MISSING] report file no longer at {report_path}")
+            intact = False
+        else:
+            actual = _sha256_file(report_path)
+            expected = manifest.get("report_sha256")
+            if actual == expected:
+                lines.append(f"[OK] report file hash matches ({actual[:16]}...)")
+            else:
+                lines.append(
+                    f"[TAMPERED] report file hash differs — "
+                    f"expected {expected}, got {actual}"
+                )
+                intact = False
+
+        src = manifest.get("source_findings_file")
+        expected_src_hash = manifest.get("source_findings_sha256")
+        if src and expected_src_hash:
+            actual_src = _sha256_file(Path(src))
+            if actual_src == expected_src_hash:
+                lines.append(f"[OK] source findings.json hash matches ({actual_src[:16]}...)")
+            elif actual_src is None:
+                lines.append(f"[MISSING] source findings.json no longer at {src}")
+                intact = False
+            else:
+                lines.append(
+                    f"[TAMPERED] source findings.json hash differs — "
+                    f"expected {expected_src_hash}, got {actual_src}"
+                )
+                intact = False
+        else:
+            lines.append("[SKIPPED] no source findings.json was recorded at export time")
+
+        lines.append("")
+        lines.append(
+            "VERDICT: bundle intact" if intact else
+            "VERDICT: TAMPERED OR MISSING — re-generate and re-verify before "
+            "trusting this report"
+        )
+        return "\n".join(lines)
 
     @mcp.tool()
     async def format_finding_for_platform(
