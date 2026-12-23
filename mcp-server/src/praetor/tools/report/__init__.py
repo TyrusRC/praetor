@@ -87,11 +87,19 @@ def register(mcp: FastMCP):
 
         findings = findings_data.get("findings", [])
 
-        # Merge Burp's in-memory findings, applying same FP filter.
+        # Merge Burp's in-memory findings, applying same FP filter. Burp's
+        # store is per-instance, not per-engagement: scope the merge to this
+        # domain only, or a prior engagement still in Burp's memory could
+        # leak its findings into THIS client report (same class of bug fixed
+        # in notes/save/_systemic.py's duplicate gate — fixed here too).
+        from praetor.tools.notes._helpers import _domain_from_endpoint
+        domain_lc = (domain or "").lower()
         burp_data = await client.get("/api/notes/findings")
         if "error" not in burp_data:
             for jf in burp_data.get("findings", []):
                 if jf.get("status") in HARD_DELETE_STATUSES:
+                    continue
+                if domain_lc and _domain_from_endpoint(jf.get("endpoint", "")).lower() != domain_lc:
                     continue
                 if not any(
                     f.get("endpoint") == jf.get("endpoint") and
