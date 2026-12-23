@@ -126,6 +126,14 @@ class _SaveHarness(unittest.IsolatedAsyncioTestCase):
         base.update(kw)
         with patch("praetor.tools.notes.save.client.post",
                    new=AsyncMock(return_value={"id": "burp-1"})), \
+             patch("praetor.tools.notes.save.client.get",
+                   # The systemic-duplicate gate also merges Burp's live
+                   # in-memory findings store (praetor.client.get) on top of
+                   # the on-disk findings.json this harness seeds. Unmocked,
+                   # a real Burp instance running locally with unrelated
+                   # engagement data leaks into these assertions — flaky
+                   # only when a developer happens to have Burp open.
+                   new=AsyncMock(return_value={"findings": []})), \
              patch("praetor.tools.intel.recon_gate_check", return_value=None):
             fn = server.mcp._tool_manager._tools["save_finding"].fn
             return await fn(**base)
@@ -255,6 +263,8 @@ class TestAutoOrganizeOnConfirm(_SaveHarness):
         base.update(kw)
         mock_post = AsyncMock(return_value={"id": "burp-1"})
         with patch("praetor.tools.notes.save.client.post", new=mock_post), \
+             patch("praetor.tools.notes.save.client.get",
+                   new=AsyncMock(return_value={"findings": []})), \
              patch("praetor.tools.intel.recon_gate_check", return_value=None):
             fn = server.mcp._tool_manager._tools["save_finding"].fn
             out = await fn(**base)
