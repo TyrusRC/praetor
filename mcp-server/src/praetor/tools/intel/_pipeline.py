@@ -17,6 +17,7 @@ PIPELINE_STAGES: list[str] = [
     "poc",
     "guide",
     "report",
+    "done",
 ]
 
 
