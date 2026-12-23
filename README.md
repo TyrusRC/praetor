@@ -172,10 +172,14 @@ LLM client <- stdio MCP -> server ─┤─ non-HTTP lane ─> burp-expedition e
 
 ### One-line (no clone)
 
+Pinned to a commit so every install runs the same reviewed code instead of
+whatever `main` happens to be that day. Bump the `@<sha>` after reviewing
+what changed, don't drop it.
+
 ```sh
 # Claude Code
 claude mcp add praetor -- uvx --from \
-  "git+https://github.com/TyrusRC/praetor.git#subdirectory=mcp-server" praetor-mcp
+  "git+https://github.com/TyrusRC/praetor.git@20bc5c3c8fdd#subdirectory=mcp-server" praetor-mcp
 ```
 
 ### Full local checkout
@@ -201,7 +205,7 @@ cd ../mcp-server && uv venv && uv sync    # install MCP server
   "mcpServers": {
     "praetor": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/TyrusRC/praetor.git#subdirectory=mcp-server", "praetor-mcp"],
+      "args": ["--from", "git+https://github.com/TyrusRC/praetor.git@20bc5c3c8fdd#subdirectory=mcp-server", "praetor-mcp"],
       "env": { "BURP_API_HOST": "127.0.0.1", "BURP_API_PORT": "8111" }
     }
   }

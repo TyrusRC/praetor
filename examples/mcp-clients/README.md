@@ -6,7 +6,7 @@ format and the wrapping key differ. These examples use the portable, no-clone
 command:
 
 ```
-uvx --from "git+https://github.com/TyrusRC/praetor.git#subdirectory=mcp-server" praetor-mcp
+uvx --from "git+https://github.com/TyrusRC/praetor.git@20bc5c3c8fdd#subdirectory=mcp-server" praetor-mcp
 ```
 
 ## Which file goes where
@@ -51,8 +51,8 @@ than overwriting the whole file.
 Hosts with an `mcp add` command:
 
 ```sh
-claude mcp add praetor -- uvx --from "git+https://github.com/TyrusRC/praetor.git#subdirectory=mcp-server" praetor-mcp
-codex  mcp add praetor -- uvx --from "git+https://github.com/TyrusRC/praetor.git#subdirectory=mcp-server" praetor-mcp
+claude mcp add praetor -- uvx --from "git+https://github.com/TyrusRC/praetor.git@20bc5c3c8fdd#subdirectory=mcp-server" praetor-mcp
+codex  mcp add praetor -- uvx --from "git+https://github.com/TyrusRC/praetor.git@20bc5c3c8fdd#subdirectory=mcp-server" praetor-mcp
 # vigil is a Go binary on PATH, so its launch command is just `vigil mcp`:
 claude mcp add vigil -- vigil mcp
 codex  mcp add vigil -- vigil mcp

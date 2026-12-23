@@ -31,7 +31,7 @@ MCP-server panel and paste the JSON, same shape as `examples/mcp-clients/dust.mc
       "command": "uvx",
       "args": [
         "--from",
-        "git+https://github.com/TyrusRC/praetor.git#subdirectory=mcp-server",
+        "git+https://github.com/TyrusRC/praetor.git@20bc5c3c8fdd#subdirectory=mcp-server",
         "praetor-mcp"
       ],
       "env": {

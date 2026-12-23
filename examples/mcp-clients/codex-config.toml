@@ -3,7 +3,7 @@
 
 [mcp_servers.praetor]
 command = "uvx"
-args = ["--from", "git+https://github.com/TyrusRC/praetor.git#subdirectory=mcp-server", "praetor-mcp"]
+args = ["--from", "git+https://github.com/TyrusRC/praetor.git@20bc5c3c8fdd#subdirectory=mcp-server", "praetor-mcp"]
 
 [mcp_servers.praetor.env]
 BURP_API_HOST = "127.0.0.1"
