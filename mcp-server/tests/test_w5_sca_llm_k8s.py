@@ -35,7 +35,7 @@ class W5RegistrationTest(unittest.TestCase):
             self.assertIn(t, self._registered(sca))
 
     def test_llm_redteam_tools_registered(self):
-        for t in ("run_garak", "run_pyrit_orchestrator", "run_mcp_scan"):
+        for t in ("run_garak", "run_pyrit_orchestrator", "run_mcp_scan", "run_promptfoo"):
             self.assertIn(t, self._registered(llm_redteam))
 
     def test_k8s_tools_registered(self):
@@ -83,6 +83,59 @@ class W5MissingBinaryFallbackTest(unittest.TestCase):
         with mock.patch.object(llm_redteam, "_check_tool", return_value=False):
             out = self._call(llm_redteam, "run_mcp_scan", "./server.py")
         self.assertIn("snyk-agent-scan not installed", out)
+
+    def test_promptfoo_install_hint(self):
+        with mock.patch.object(llm_redteam, "_check_tool", return_value=False):
+            out = self._call(llm_redteam, "run_promptfoo", "./promptfooconfig.yaml")
+        self.assertIn("promptfoo not installed", out)
+
+    def test_promptfoo_requires_config_path(self):
+        with mock.patch.object(llm_redteam, "_check_tool", return_value=True):
+            out = self._call(llm_redteam, "run_promptfoo", "")
+        self.assertIn("config_path is required", out)
+
+    def test_promptfoo_rejects_bad_mode(self):
+        with mock.patch.object(llm_redteam, "_check_tool", return_value=True):
+            out = self._call(llm_redteam, "run_promptfoo", "./promptfooconfig.yaml", mode="bogus")
+        self.assertIn("mode must be run|eval|generate", out)
+
+    def test_promptfoo_run_mode_omits_eval_only_flags(self):
+        captured = {}
+        async def _fake_run_cmd(cmd, timeout=120, bypass_proxy=False, **kw):
+            captured["cmd"] = cmd
+            return "", "", 0
+        with mock.patch.object(llm_redteam, "_check_tool", return_value=True), \
+             mock.patch.object(llm_redteam, "_run_cmd", _fake_run_cmd):
+            self._call(llm_redteam, "run_promptfoo", "./promptfooconfig.yaml",
+                       mode="run", repeat=5)
+        self.assertNotIn("--no-share", captured["cmd"])
+        self.assertNotIn("--repeat", captured["cmd"])
+
+    def test_promptfoo_eval_mode_adds_no_share_and_repeat(self):
+        captured = {}
+        async def _fake_run_cmd(cmd, timeout=120, bypass_proxy=False, **kw):
+            captured["cmd"] = cmd
+            return "", "", 0
+        with mock.patch.object(llm_redteam, "_check_tool", return_value=True), \
+             mock.patch.object(llm_redteam, "_run_cmd", _fake_run_cmd):
+            self._call(llm_redteam, "run_promptfoo", "./promptfooconfig.yaml",
+                       mode="eval", repeat=10)
+        cmd = captured["cmd"]
+        self.assertIn("--no-share", cmd)
+        self.assertIn("--repeat", cmd)
+        self.assertEqual(cmd[cmd.index("--repeat") + 1], "10")
+
+    def test_garak_generations_flag_passed_through(self):
+        captured = {}
+        async def _fake_run_cmd(cmd, timeout=120, bypass_proxy=False, **kw):
+            captured["cmd"] = cmd
+            return "", "", 0
+        with mock.patch.object(llm_redteam, "_check_tool", return_value=True), \
+             mock.patch.object(llm_redteam, "_run_cmd", _fake_run_cmd):
+            self._call(llm_redteam, "run_garak", "gpt-4o", generations=15)
+        cmd = captured["cmd"]
+        self.assertIn("--generations", cmd)
+        self.assertEqual(cmd[cmd.index("--generations") + 1], "15")
 
     def test_kubescape_install_hint(self):
         with mock.patch.object(k8s_audit, "_check_tool", return_value=False):

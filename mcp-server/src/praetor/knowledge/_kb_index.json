@@ -2252,7 +2252,9 @@
       "agent",
       "anthropic",
       "assistant",
+      "chat",
       "claude",
+      "copilot",
       "function_calling",
       "gemini",
       "langchain",
@@ -2263,7 +2265,7 @@
       "tool_use"
     ],
     "top_severity": "critical",
-    "context_count": 8,
+    "context_count": 9,
     "is_reference_only": false
   },
   {
