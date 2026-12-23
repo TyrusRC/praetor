@@ -34,7 +34,8 @@ class TestPipelineEnum(unittest.TestCase):
     def test_next_stage_walks_and_clamps_at_end(self):
         self.assertEqual(next_stage("recon"), "scan")
         self.assertEqual(next_stage("scan"), "fuzz")
-        self.assertEqual(next_stage("report"), "report")  # clamp at end
+        self.assertEqual(next_stage("report"), "done")
+        self.assertEqual(next_stage("done"), "done")  # clamp at end
         self.assertEqual(next_stage("unknown"), PIPELINE_STAGES[0])
         self.assertEqual(next_stage(""), PIPELINE_STAGES[0])
 

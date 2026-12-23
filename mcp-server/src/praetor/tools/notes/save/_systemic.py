@@ -7,7 +7,11 @@ parallel subagents cannot race past the gate.
 
 from praetor.tools._vuln_class import canonical
 
-from praetor.tools.notes._helpers import _load_findings_file, _safe_findings_path
+from praetor.tools.notes._helpers import (
+    _domain_from_endpoint,
+    _load_findings_file,
+    _safe_findings_path,
+)
 
 
 async def _load_burp_findings() -> list[dict]:
@@ -65,7 +69,18 @@ async def _find_systemic_sibling(
     except (OSError, ValueError):
         pass
 
+    # Burp's in-memory store is per-instance, not per-engagement: if the
+    # operator has findings loaded from a DIFFERENT domain/engagement, an
+    # unfiltered merge here would let that other engagement's findings
+    # suppress or misattribute a genuine finding on this one. Scope the
+    # merge to findings whose endpoint host matches the current domain.
+    domain_lc = (domain or "").lower()
     burp_findings = await _load_burp_findings()
+    if domain_lc:
+        burp_findings = [
+            bf for bf in burp_findings
+            if _domain_from_endpoint(bf.get("endpoint", "")).lower() == domain_lc
+        ]
     seen = {(f.get("endpoint", ""), f.get("vuln_type", ""), f.get("parameter", ""))
             for f in findings}
     for bf in burp_findings:

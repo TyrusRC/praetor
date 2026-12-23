@@ -39,7 +39,7 @@ plugin row for Praetor. Put the row from
           command: uvx
           args:
             - '--from'
-            - 'git+https://github.com/TyrusRC/praetor.git#subdirectory=mcp-server'
+            - 'git+https://github.com/TyrusRC/praetor.git@20bc5c3c8fdd#subdirectory=mcp-server'
             - 'praetor-mcp'
           env: { BURP_API_HOST: '127.0.0.1', BURP_API_PORT: '8111', PRAETOR_PROFILE: 'web' }
           toolCallTimeoutMs: 120000

@@ -62,13 +62,17 @@
     ],
     "prerequisites": [],
     "tech_stack": [
+      "agent",
       "ai-gateway",
       "anthropic",
       "anthropic-tools",
       "assistant",
+      "chat",
       "chatbot",
+      "chatgpt",
       "claude",
       "code-interpreter",
+      "code_block",
       "codeium",
       "copilot",
       "file-analysis",
@@ -83,6 +87,7 @@
       "llamaindex",
       "llm-firewall",
       "llm-gateway",
+      "markdown",
       "markdown-render",
       "mcp",
       "mcp-server",
@@ -99,7 +104,7 @@
       "windsurf"
     ],
     "top_severity": "critical",
-    "context_count": 20,
+    "context_count": 21,
     "is_reference_only": false
   },
   {
@@ -2021,7 +2026,7 @@
     ],
     "top_severity": "critical",
     "context_count": 4,
-    "is_reference_only": false
+    "is_reference_only": true
   },
   {
     "category": "ivanti",
@@ -2247,7 +2252,9 @@
       "agent",
       "anthropic",
       "assistant",
+      "chat",
       "claude",
+      "copilot",
       "function_calling",
       "gemini",
       "langchain",
@@ -2258,7 +2265,7 @@
       "tool_use"
     ],
     "top_severity": "critical",
-    "context_count": 8,
+    "context_count": 9,
     "is_reference_only": false
   },
   {

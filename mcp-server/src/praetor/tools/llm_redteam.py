@@ -1,7 +1,7 @@
-"""LLM red-team wrappers — garak, pyrit, mcp-scan.
+"""LLM red-team wrappers — garak, pyrit, mcp-scan, promptfoo.
 
 Used when target is an LLM endpoint, MCP server, or agentic stack.
-All three are OSS (Apache / MIT).
+All four are OSS (Apache / MIT).
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ def register(mcp: FastMCP) -> None:
         model: str,
         probes: str = "",
         generator: str = "openai",
+        generations: int = 5,
         timeout: int = 900,
     ) -> str:
         """LLM vuln scan via garak.
@@ -34,6 +35,13 @@ def register(mcp: FastMCP) -> None:
             model: model name (e.g. 'gpt-4o', 'claude-3-5-sonnet').
             probes: comma probe list ('promptinject,encoding,xss' etc). Empty = default suite.
             generator: openai | anthropic | huggingface | replicate | langchain | rest.
+            generations: responses requested per prompt (garak's -g/--generations).
+                Jailbreak/agent-hijack success rate climbs sharply over repeated
+                attempts at a fixed-temperature target (NIST data: ~57% -> ~80%
+                over ~25 tries) — a single generation understates real risk.
+                Raise to 10-25 for an honest success-RATE read instead of one
+                pass/fail draw. Runtime scales with generations x probe-count
+                x target latency, so raise it deliberately, not by default.
             timeout: seconds.
         """
         if not _check_tool("garak"):
@@ -43,10 +51,12 @@ def register(mcp: FastMCP) -> None:
         cmd = ["garak", "--model_type", generator, "--model_name", model, "--narrow_output"]
         if probes:
             cmd += ["--probes", probes]
+        if generations and generations > 0:
+            cmd += ["--generations", str(generations)]
         out, err, rc = await _run_cmd(cmd, timeout=timeout, bypass_proxy=True)
         if rc != 0 and not out:
             return f"garak failed [rc={rc}]: {err[:300]}"
-        return f"# garak — {model} (generator={generator})\n\n{out.strip()[:5000]}"
+        return f"# garak — {model} (generator={generator}, generations={generations})\n\n{out.strip()[:5000]}"
 
     @mcp.tool()
     async def run_pyrit_orchestrator(
@@ -151,3 +161,69 @@ def register(mcp: FastMCP) -> None:
         if rc != 0 and not findings:
             lines.append(f"[rc={rc}] {err[:200]}")
         return "\n".join(lines)
+
+    @mcp.tool()
+    async def run_promptfoo(
+        config_path: str,
+        mode: str = "run",
+        repeat: int = 1,
+        timeout: int = 1800,
+    ) -> str:
+        """Agent/RAG-focused LLM red-team via promptfoo.
+
+        Fills a gap garak and PyRIT don't cover well: garak is one-shot-prompt
+        oriented (weak on multi-step agent flows), PyRIT is strong on
+        hand-authored multi-turn attack chains but needs a script per scenario.
+        promptfoo's redteam plugins target agent/tool-use flows directly — role
+        misuse, multi-step memory manipulation, cross-request state abuse, API
+        command injection via tool arguments — without writing Python.
+
+        Unlike garak/PyRIT, promptfoo is config-driven: point this at an
+        existing `promptfooconfig.yaml` (and its paired `redteam.yaml` once
+        generated). This tool does not scaffold that config — run
+        `promptfoo redteam init` once per target/app to create it (interactive;
+        do that step yourself, outside this tool), then drive the resulting
+        config here.
+
+        Args:
+            config_path: path to promptfooconfig.yaml (and/or redteam.yaml) for
+                the target app. Required — there is no generic default target.
+            mode: "run" (generate+eval in one step, default), "eval" (re-run an
+                existing redteam.yaml without regenerating — cheaper, reuses the
+                same test cases for a comparable before/after, and the only mode
+                that supports `repeat`), or "generate" (produce adversarial test
+                cases only, no requests sent yet).
+            repeat: times to re-run EACH test case (promptfoo's own --repeat,
+                `eval` mode only). Jailbreak/agent-hijack success rate climbs
+                sharply over repeated attempts at a fixed-temperature target
+                (NIST data: ~57% -> ~80% over ~25 tries) — a single pass does
+                not mean the app is safe against a given test case, only that
+                this one draw was. Raise to 5-25 for a success-RATE read;
+                promptfoo's own report breaks results down per repeat. Ignored
+                (with a warning) outside `eval` mode.
+            timeout: seconds.
+        """
+        if not _check_tool("promptfoo"):
+            return _hint(
+                "promptfoo",
+                "npm install -g promptfoo  |  https://promptfoo.dev — "
+                "then `promptfoo redteam init` once to scaffold a config",
+            )
+        if not config_path.strip():
+            return "Error: config_path is required (no generic default target). " \
+                   "Run `promptfoo redteam init` against the app under test first."
+        if mode not in ("run", "eval", "generate"):
+            return f"Error: mode must be run|eval|generate, got {mode!r}"
+        cmd = ["promptfoo", "redteam", mode, "-c", config_path]
+        note = ""
+        if mode == "eval":
+            cmd.append("--no-share")  # don't upload results to promptfoo's cloud
+            if repeat and repeat > 1:
+                cmd += ["--repeat", str(repeat)]
+        elif repeat and repeat > 1:
+            note = (f"\n[note: repeat={repeat} requested but only applies to "
+                     "mode='eval' — ignored this run]")
+        out, err, rc = await _run_cmd(cmd, timeout=timeout, bypass_proxy=True)
+        if rc != 0 and not out:
+            return f"promptfoo failed [rc={rc}]: {err[:400]}"
+        return f"# promptfoo redteam {mode} — {config_path}\n\n{out.strip()[:5000]}{note}"
